@@ -18,7 +18,7 @@ import time
 import modal
 
 IMAGE_TAG = "ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-longtest-c9443c9e535d3053ec858f602daa50af59c65e0d"
-GPU = "L40S"
+GPU = ["L40S", "A100-40GB"]  # fallback: if no L40S is free, Modal tries the next GPU instead of waiting
 IDLE_MINUTES = 20
 # lora_routes.py (H3 Mobile long-video / LoRA routes) is taken from this commit, so Modal gets fixes without an image rebuild.
 LORA_ROUTES_SHA = "0ef19d51916328e697c8f72ca2af58c1750fd0af"
