@@ -313,6 +313,15 @@ def web():
         out["status"] = st
         return out
 
+    async def cancel_pending():
+        cid = await state.get.aio("call_id", None)
+        if cid:
+            try:
+                await modal.FunctionCall.from_id(cid).cancel.aio()
+            except Exception:
+                pass
+            await state.put.aio("call_id", None)
+
     usage_cache = {"t": 0.0, "v": None}
 
     def billing_used():
@@ -356,12 +365,21 @@ def web():
         await state.put.aio("since", time.time())
         await state.put.aio("hb", time.time())
         await state.put.aio("error", None)
-        await gpu_server.spawn.aio()
+        await cancel_pending()
+        fc = await gpu_server.spawn.aio()
+        await state.put.aio("call_id", fc.object_id)
         return JSONResponse({"ok": True}, headers=cors)
 
     @api.post("/h3modal/stop")
     async def stop():
         await state.put.aio("stop", True)
+        i = await info()
+        if i["status"] != "ready":
+            # still waiting for a GPU (or stuck): nothing alive can read the stop flag, so cancel the queued call itself
+            await cancel_pending()
+            await state.put.aio("status", "stopped")
+            await state.put.aio("hb", 0)
+            await state.put.aio("error", None)
         return JSONResponse({"ok": True}, headers=cors)
 
     @api.post("/h3modal/extend")
