@@ -57,6 +57,7 @@ MANAGED_LORA_SPECS = {
     "analMinimax_v1.safetensors": "b644eac3bc5b1ae49214d0fb8b45a471af8d22f0a41adddc13cb4277aced40d0",
     "H3_VBVR_Pro-V2.safetensors": "cb3e9f2e395f63e0325213c0b802f26e6d4b6b1caf3f714a969b9aa56242bccb",
     "Cinema-MH3-V02_000010000.safetensors": "cf7d8e1aeec12c757e0b557591fe493b2f50590a1e0e7b017e29e7268a39496b",
+    "PornMaster_MMH3_Fast_motion_slider_V1_000000060.safetensors": "bcc0f764971a4c790d156d303547e3827b44eb8f6c74bc55062d051f827319a4",
     "Eros_AnimeNSFW.safetensors": "6c350388b28792ad90b7c9467a073bd23485093ebe37591747c99e7ff3095b17",
     "Eros_AssJiggle.safetensors": "6335eaba65449038c4cb68c1e4968f5386c94a1e316abe613bb9a073fe87c447",
     "Eros_CumMerge.safetensors": "6ea6a4386581b0e162962f45e7484b2916ff65f749ca092bac4dc2e959551922",
