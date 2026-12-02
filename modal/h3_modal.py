@@ -22,6 +22,9 @@ GPU = "L40S"
 IDLE_MINUTES = 20
 # lora_routes.py (H3 Mobile long-video / LoRA routes) is taken from this commit, so Modal gets fixes without an image rebuild.
 LORA_ROUTES_SHA = "0ef19d51916328e697c8f72ca2af58c1750fd0af"
+# At every GPU start, lora_routes.py is refreshed from the head of this branch (the baked copy above is the fallback),
+# so adding a LoRA needs no redeploy of the Modal accounts.
+LORA_ROUTES_REF = "h3-beta2"
 W = "/workspace/runpod-slim"
 C = W + "/ComfyUI"
 
@@ -185,6 +188,17 @@ def gpu_server(idle_minutes: int = IDLE_MINUTES):
         f.write("OK: Veda is ready (ComfyUI v0.38.0)\n")
     env = dict(os.environ, VIRTUAL_ENV=C + "/.venv-cu128", PATH=C + "/.venv-cu128/bin:" + os.environ.get("PATH", ""),
                PIP_CONSTRAINT="/opt/comfyui-runtime-constraints.txt")
+    try:
+        url = "https://raw.githubusercontent.com/shuichisaitofd/runpod-h3-mobile/%s/h3-mobile/lora_routes.py" % LORA_ROUTES_REF
+        data = urllib.request.urlopen(url, timeout=20).read()
+        compile(data, "lora_routes.py", "exec")
+        dst = C + "/custom_nodes/ComfyUI-H3-Mobile/lora_routes.py"
+        with open(dst + ".new", "wb") as f:
+            f.write(data)
+        os.replace(dst + ".new", dst)
+        print("lora_routes.py refreshed from", LORA_ROUTES_REF)
+    except Exception as ex:
+        print("lora_routes.py refresh failed, using the baked copy:", ex)
     log = open(W + "/comfyui.log", "ab")
     proc = subprocess.Popen([C + "/.venv-cu128/bin/python", "main.py", "--listen", "0.0.0.0", "--port", "8188",
                              "--enable-cors-header"], cwd=C, stdout=log, stderr=subprocess.STDOUT, env=env)
