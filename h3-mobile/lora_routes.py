@@ -52,6 +52,8 @@ MANAGED_LORA_SPECS = {
     "Rough.Sex.safetensors": "7c212b6f904db4f3841f74b08a1be334cbf9c68512d74c51138496ac15b095fd",
     "H3_speed_slider_1.1.safetensors": "593b074e8eb17bf9f858c3586fc12f53038dbfdd9634e146fe34a17e2661ca40",
     "PornMaster_MMH3_Fast_motion_slider_V1_000000060.safetensors": "bcc0f764971a4c790d156d303547e3827b44eb8f6c74bc55062d051f827319a4",
+    "h3_base_dildo_v1.0_9250.safetensors": "7225366303616fb9cd432c3e3d2fcca7878cc4768c6fb1f6d0131e2f47939051",
+    "MM-H3.2520-.2520Dildo.2520Ride.safetensors": "99e00ccfe03e0e1da34def7509c88a998d68b1bec033e3d80dc24457b98eee8a",
     "HMNSFW-Extreme-Realism.safetensors": "55aa39239ea4b408dee601cb0fa49157ec13fe2a54eccbb2fb725b124e43c1b5",
     "h3-cunnilingus-step16000-k3nk-r16-k3nk.safetensors": "e9882c54a15fdc62ffe72af763527aee457758894c88cac6ed3ffd700402ffe7",
     "cxy_kiss_v03_000002000.safetensors": "0cea499704d8532bceda8d80ff6afd99923beedad1ef648efcb09e37326ed868",
