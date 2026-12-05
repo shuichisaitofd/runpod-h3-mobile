@@ -70,6 +70,72 @@ MANAGED_LORA_SPECS = {
     "Eros_SlopBounce.safetensors": "97b83c7aea9e3cd644ce82e8a3dc1b99c743a66649f73222eccf0ba09f07f62f",
 }
 
+MANAGED_LORA_SPECS['NSFWunlocked3_e995_r12.safetensors'] = '18c15cf680f4ffce20d505627a95c0fcfbedf3bb2b74e5091362be160fb6cef7'
+MANAGED_LORA_SPECS['VBVR_e995_r48.safetensors'] = 'ebb19f8832984c885c58de2488bed228b14545da273c9f22a562f01fd5fb2721'
+MANAGED_LORA_SPECS['breastplay_e995_r8.safetensors'] = 'f94ff73bff541d5674dbf653d5c3c6d4d104075a059696453c9a8626b168d5c8'
+MANAGED_LORA_SPECS['female_masturbation_e995_r8.safetensors'] = 'f7e846033aec8007b6e402d8419ace2ceda92249dec86439f456f44ba3dded56'
+MANAGED_LORA_SPECS['lactation-minimax_h3-v1.e02850_rank6.safetensors'] = 'a67ba4258e652c0c72b600e578be7b2042bd36b87760e18709f8c3e68f60f4b4'
+MANAGED_LORA_SPECS['missionary_e995_r8.safetensors'] = 'c1af81ded7fca58893b61c0155ffe1bd8b07233b3059b40626a77787bb071f7f'
+MANAGED_LORA_SPECS['skinny-fat_slider_e995_r10.safetensors'] = '8aec4fc052a460380f3434139a269cd3a0f46b86a2dbb0a8e2bd04be63bb78e7'
+MANAGED_LORA_SPECS['slop_twerk_e995_r8.safetensors'] = '200d9da3306c8853ce49d5703c6f70b71f2c7c8fdecb8afe9bfbde7557353dbd'
+MANAGED_LORA_SPECS['smooth_slowmotion_e995_r8.safetensors'] = 'bf05d2659fcc16d8c2a9809711838784fd9800dcd636de9af8647772a47d45c5'
+MANAGED_LORA_SPECS['synth_pussy_e995_r8.safetensors'] = 'd0bead16f10ca3f421da0d6c6819320a8e8d90524543237e492bb3fd9b12cd56'
+MANAGED_LORA_SPECS['throatfuck_e995_r11.safetensors'] = '203bf7994aeaa31c68ff738d8346c89a1202d81ac5a6736b5a14a68d5bcc91f7'
+MANAGED_LORA_SPECS['titfuck101_e995_r8.safetensors'] = 'b5ba8c2948e7938cd353bf62e38682d90928744d822a7d4b77d5516051e01d6e'
+MANAGED_LORA_SPECS['tongue_kiss_merge_e995_r8.safetensors'] = 'ffb1f72791861522b8f361d21c3a6ba9dff27d6f792478abed8a1033de7676db'
+
+# Extra managed files fetched directly from Hugging Face (commit-pinned URL, SHA-pinned above).
+MANAGED_HF_SOURCES = {
+    'NSFWunlocked3_e995_r12.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/NSFWunlocked3_e995_r12.safetensors', 50808792),
+    'VBVR_e995_r48.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/VBVR_e995_r48.safetensors', 268404464),
+    'breastplay_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/breastplay_e995_r8.safetensors', 34450696),
+    'female_masturbation_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/female_masturbation_e995_r8.safetensors', 40941936),
+    'lactation-minimax_h3-v1.e02850_rank6.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/lactation-minimax_h3-v1.e02850_rank6.safetensors', 23153728),
+    'missionary_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/missionary_e995_r8.safetensors', 39869176),
+    'skinny-fat_slider_e995_r10.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/skinny-fat_slider_e995_r10.safetensors', 53061936),
+    'slop_twerk_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/slop_twerk_e995_r8.safetensors', 37956384),
+    'smooth_slowmotion_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/smooth_slowmotion_e995_r8.safetensors', 40940208),
+    'synth_pussy_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/synth_pussy_e995_r8.safetensors', 36238448),
+    'throatfuck_e995_r11.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/throatfuck_e995_r11.safetensors', 61551656),
+    'titfuck101_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/titfuck101_e995_r8.safetensors', 39013720),
+    'tongue_kiss_merge_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/tongue_kiss_merge_e995_r8.safetensors', 44764616),
+}
+
+# Files downloaded automatically at every start. Everything else is on-demand (button).
+MANAGED_AUTO = {
+    'VBVR_e995_r48.safetensors',
+    'NSFWunlocked3_e995_r12.safetensors',
+    'breastplay_e995_r8.safetensors',
+    'female_masturbation_e995_r8.safetensors',
+    'lactation-minimax_h3-v1.e02850_rank6.safetensors',
+    'missionary_e995_r8.safetensors',
+    'skinny-fat_slider_e995_r10.safetensors',
+    'slop_twerk_e995_r8.safetensors',
+    'smooth_slowmotion_e995_r8.safetensors',
+    'synth_pussy_e995_r8.safetensors',
+    'throatfuck_e995_r11.safetensors',
+    'titfuck101_e995_r8.safetensors',
+    'tongue_kiss_merge_e995_r8.safetensors',
+    'Eros_AnimeNSFW.safetensors',
+    'Eros_AssJiggle.safetensors',
+    'Eros_CumMerge.safetensors',
+    'Eros_FinalCut.safetensors',
+    'Eros_MotionBooster_V2.safetensors',
+    'Eros_PLoRA.safetensors',
+    'Eros_SilverAnel_Warmup.safetensors',
+    'Eros_SlopBounce.safetensors',
+    'MM-H3.2520-.2520Dildo.2520Ride.safetensors',
+    'PornMaster_MMH3_Fast_motion_slider_V1_000000060.safetensors',
+    'HMNSFW-Extreme-Realism.safetensors',
+    'minimax-jav-voice.safetensors',
+    'h3-nipplesuck-step00007000-k3nk.safetensors',
+    'Finger_Insert_3323149.safetensors',
+    'MM-H3.-.Fingering.v4.safetensors',
+    'Panties_v1.safetensors',
+    'Orgasm_Masturbate_v1.4.safetensors',
+    'Nipple_v2.safetensors',
+}
+
 # User-supplied LoRAs remain file-upload only; there is no user URL/Civitai
 # path. Separately, the fixed server-owned manifest above may fetch only the
 # named, SHA-pinned assets from the public GitHub Release.
@@ -82,7 +148,11 @@ _MANAGED_DOWNLOAD_TASK = None
 _MANAGED_DOWNLOAD_STATE = {
     filename: {
         "filename": filename,
-        "status": "pending" if (LORA_DIR / filename).is_file() else "missing",
+        "status": (
+            ("pending" if filename in MANAGED_AUTO else "installed")
+            if (LORA_DIR / filename).is_file()
+            else ("missing" if filename in MANAGED_AUTO else "ondemand")
+        ),
         "downloaded": 0,
         "total": None,
         "error": None,
@@ -259,8 +329,9 @@ async def _download_managed_lora(session, filename: str, asset: dict) -> None:
         state.update(status="error", error=str(exc))
 
 
-async def _sync_managed_loras() -> None:
+async def _sync_managed_loras(names=None, on_demand=False) -> None:
     global _MANAGED_DOWNLOAD_TASK
+    targets = list(names) if names else [n for n in MANAGED_LORA_SPECS if n in MANAGED_AUTO]
     timeout = aiohttp.ClientTimeout(total=None, connect=60, sock_read=180)
     try:
         async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -274,7 +345,11 @@ async def _sync_managed_loras() -> None:
             assets = {
                 asset.get("name"): asset for asset in release.get("assets", [])
             }
-            missing = [name for name in MANAGED_LORA_SPECS if name not in assets]
+            for name in targets:
+                if name in MANAGED_HF_SOURCES:
+                    url, size = MANAGED_HF_SOURCES[name]
+                    assets[name] = {"url": url, "size": size}
+            missing = [name for name in targets if name not in assets]
             if missing:
                 print("[H3] GitHub Release assets missing: " + ", ".join(missing))
                 for name in missing:
@@ -282,7 +357,7 @@ async def _sync_managed_loras() -> None:
                         status="error",
                         error="GitHub Release にファイルがありません",
                     )
-            present = [name for name in MANAGED_LORA_SPECS if name in assets]
+            present = [name for name in targets if name in assets]
             semaphore = asyncio.Semaphore(2)
 
             async def download(filename):
@@ -303,20 +378,43 @@ async def _sync_managed_loras() -> None:
         raise
     except Exception as exc:
         message = str(exc)
-        for state in _MANAGED_DOWNLOAD_STATE.values():
+        for name in targets:
+            state = _MANAGED_DOWNLOAD_STATE[name]
             if state["status"] not in {"installed", "downloading", "verifying"}:
                 state.update(status="error", error=message)
         print(f"[H3] Managed LoRA auto-download error: {message}")
     finally:
-        _MANAGED_DOWNLOAD_TASK = None
+        if not on_demand:
+            _MANAGED_DOWNLOAD_TASK = None
+
+
+_ONDEMAND_TASKS = {}
+
+
+def _schedule_managed_on_demand(names) -> list:
+    started = []
+    for name in names:
+        if name not in MANAGED_LORA_SPECS:
+            continue
+        task = _ONDEMAND_TASKS.get(name)
+        if task and not task.done():
+            continue
+        if (LORA_DIR / name).is_file():
+            continue
+        _MANAGED_DOWNLOAD_STATE[name].update(status="queued", error=None)
+        _ONDEMAND_TASKS[name] = asyncio.create_task(
+            _sync_managed_loras([name], on_demand=True)
+        )
+        started.append(name)
+    return started
 
 
 def _schedule_managed_lora_sync() -> bool:
     global _MANAGED_DOWNLOAD_TASK
     if _MANAGED_DOWNLOAD_TASK and not _MANAGED_DOWNLOAD_TASK.done():
         return False
-    for state in _MANAGED_DOWNLOAD_STATE.values():
-        if state["status"] != "installed":
+    for name, state in _MANAGED_DOWNLOAD_STATE.items():
+        if name in MANAGED_AUTO and state["status"] != "installed":
             state.update(status="queued", error=None)
     _MANAGED_DOWNLOAD_TASK = asyncio.create_task(_sync_managed_loras())
     return True
@@ -344,6 +442,14 @@ async def h3_mobile_lora_files(request):
 
 @routes.post("/h3-mobile/api/loras/managed/prepare")
 async def h3_mobile_prepare_managed_loras(request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    names = body.get("filenames") if isinstance(body, dict) else None
+    if names:
+        started = _schedule_managed_on_demand([str(n) for n in names])
+        return web.json_response({"ok": True, "started": bool(started), "files": started})
     return web.json_response(
         {"ok": True, "started": _schedule_managed_lora_sync()}
     )
