@@ -247,7 +247,7 @@ async function runUpload(item,file){
 let refreshTimer=null;
 function hasActiveManagedDownload(){for(const state of lastManagedDownloads.values())if(['queued','downloading','verifying'].includes(state.status))return true;return false;}
 function managedDownloadSummary(){
- const states=[...lastManagedDownloads.values()];if(!states.length)return'';
+ const states=[...lastManagedDownloads.values()].filter(state=>state.status!=='ondemand');if(!states.length)return'';
  const installed=states.filter(state=>state.status==='installed').length;
  const active=states.filter(state=>['queued','downloading','verifying'].includes(state.status)).length;
  const errors=states.filter(state=>state.status==='error').length;
@@ -285,6 +285,7 @@ function statusMarkup(item,file){
  if(state?.phase==='queued')return`<span class="h3-lora-status h3-lora-busy">待機中</span>`;
  if(isInstalledFile(file))return`<span class="h3-lora-status h3-lora-ok">✓ 導入済み</span>`;
  if(file&&file.status==='incomplete')return`<span class="h3-lora-status h3-lora-err">不完全ファイル</span>`;
+ {const ms=lastManagedDownloads.get(item.filename);if(ms&&ms.status==='downloading')return`<span class="h3-lora-status h3-lora-busy">ダウンロード中</span>`;if(ms&&ms.status==='queued')return`<span class="h3-lora-status h3-lora-busy">待機中</span>`;if(ms&&ms.status==='ondemand')return`<span class="h3-lora-status">未導入（ボタンで取得）</span>`;}
  return`<span class="h3-lora-status">未導入</span>`;
 }
 function managerRow(item,fileMap){
@@ -298,6 +299,9 @@ function managerRow(item,fileMap){
  if(state?.phase==='uploading'||state?.phase==='verifying')body.push(progressMarkup(state));
  if(installed&&!busy)body.push(`<div class="small">${esc(formatBytes(file.size))}</div>`);
  if(state?.phase==='error')body.push(`<div class="h3-lora-errbox"><div class="h3-lora-err">${esc(state.message)}</div><details><summary>詳細</summary><div class="small">${esc(state.detail||'')}</div></details><div class="h3-lora-actions"><button class="secondary h3-lora-compact m-retry">再試行</button></div></div>`);
+ const ms=lastManagedDownloads.get(item.filename),msBusy=ms&&['queued','downloading','verifying'].includes(ms.status);
+ if(!installed&&!busy&&ms&&(ms.status==='ondemand'||ms.status==='error'||ms.status==='missing'))body.push(`<div class="h3-lora-actions"><button class="secondary h3-lora-compact m-fetch">${ms.status==='error'?'再ダウンロード':'ダウンロード'}</button></div>`);
+ if(msBusy&&!installed){const t=Number(ms.total)||0,d=Number(ms.downloaded)||0;body.push(`<div class="small">ダウンロード中 ${esc(formatBytes(d))}${t?' / '+esc(formatBytes(t)):''}</div>`);}
  if(!installed&&!busy)body.push(`<div class="h3-lora-actions"><label class="secondary h3-lora-compact" style="cursor:pointer">ファイルを選択<input class="m-upload" type="file" accept=".safetensors" style="display:none"></label></div>`);
  body.push(`<details class="h3-lora-edit"><summary>編集</summary><div class="h3-lora-edit-body"><label>表示名</label><input class="m-name" value="${esc(item.name)}"><label>ファイル名</label><input value="${esc(item.filename)}" readonly><label>初期strength</label><input class="m-strength" type="number" step="0.01" inputmode="decimal" value="${esc(item.defaultStrength)}"><div class="h3-lora-actions"><button class="secondary h3-lora-compact m-save">保存</button><button class="secondary h3-lora-compact m-up">↑</button><button class="secondary h3-lora-compact m-down">↓</button>${installed?'<button class="secondary h3-lora-compact m-poddelete">Podから削除</button>':''}<button class="secondary h3-lora-compact h3-lora-danger m-delete">登録削除</button></div></div></details>`);
  body.push(`<div class="small m-msg"></div>`);
@@ -371,6 +375,7 @@ function bindManagerRow(row){
  row.querySelector('.m-delete').onclick=()=>{if(!confirm('このLoRA登録を削除しますか？ Pod・Finder上の.safetensors実ファイルは削除されません。'))return;removeItem(id);renderManager();renderQuick();};
  row.querySelector('.m-retry')?.addEventListener('click',async()=>{const file=retryFiles.get(id),item=find();if(!file||!item){message.textContent='再選択してください。';return;}await runUpload(item,file);});
  row.querySelector('.m-upload')?.addEventListener('change',async event=>{const file=event.target.files?.[0],item=find();if(!file||!item)return;await runUpload(item,file);});
+ row.querySelector('.m-fetch')?.addEventListener('click',async()=>{const item=find();if(!item)return;message.textContent='ダウンロードを開始します…';try{const response=await fetch(apiUrl('/h3-mobile/api/loras/managed/prepare'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filenames:[item.filename]})});if(!response.ok){message.textContent=await response.text();return;}}catch(e){message.textContent='開始できませんでした。';return;}await renderManager();scheduleRefresh();});
  row.querySelector('.m-poddelete')?.addEventListener('click',async()=>{const item=find();if(!confirm('Pod上のLoRAファイルを削除しますか？登録情報は残ります。'))return;const response=await fetch(apiUrl('/h3-mobile/api/loras/delete'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:item.filename})});if(!response.ok){message.textContent=await response.text();return;}await renderManager();});
 }
 
