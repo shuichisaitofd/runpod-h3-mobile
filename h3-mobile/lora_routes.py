@@ -1426,3 +1426,111 @@ try:
     print("[H3] long-video test routes ready (/h3-mobile/api/long/*, H3LongConcat)")
 except Exception as _exc:
     print(f"[H3] long-video test: could not register H3LongConcat: {_exc}")
+
+
+# ---------------------------------------------------------------------------
+# "Ready" notification (ntfy). The phone page sends its ntfy topic once
+# (POST /h3-mobile/api/notify); when the Eros model and the auto LoRAs have
+# all finished (or failed) this process posts one message to ntfy.sh.
+# The topic is kept only in a file on the Pod volume, never in the repo.
+# ---------------------------------------------------------------------------
+_NOTIFY_FILE = Path(os.environ.get("H3_NTFY_FILE", "/workspace/h3_ntfy_topic.txt"))
+_NOTIFY = {"topic": "", "sent": False, "task": None}
+
+
+def _notify_clean(value) -> str:
+    import re as _re
+
+    return _re.sub(r"[^A-Za-z0-9_-]", "", str(value or ""))[:64]
+
+
+def _notify_summary():
+    eros_keys = [k for k, s in EROS_MODELS.items() if s.get("auto")]
+    eros_states = [_EROS_STATE[k]["status"] for k in eros_keys]
+    auto = [n for n in MANAGED_LORA_SPECS if n in MANAGED_AUTO]
+    lora_states = {n: _MANAGED_DOWNLOAD_STATE[n]["status"] for n in auto}
+    busy_eros = any(s not in ("installed", "error") for s in eros_states)
+    busy_lora = any(s not in ("installed", "error") for s in lora_states.values())
+    done = not busy_eros and not busy_lora
+    eros_ok = all(s == "installed" for s in eros_states)
+    lora_ok = sum(1 for s in lora_states.values() if s == "installed")
+    labels = " / ".join(EROS_MODELS[k]["label"] for k in eros_keys)
+    if eros_ok and lora_ok == len(auto):
+        text = f"準備完了です。モデル: {labels} / LoRA {lora_ok}/{len(auto)}本。生成を始められます。"
+        return done, True, text
+    parts = []
+    if not eros_ok:
+        parts.append("モデルの取得に失敗または未完了")
+    if lora_ok != len(auto):
+        parts.append(f"LoRA {lora_ok}/{len(auto)}本（失敗 {len(auto) - lora_ok}本）")
+    return done, False, "一部うまくいきませんでした: " + "、".join(parts) + "。設定画面で確認してください。"
+
+
+async def _notify_post(topic: str, text: str, ok: bool) -> None:
+    try:
+        timeout = aiohttp.ClientTimeout(total=20)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(
+                "https://ntfy.sh/" + topic,
+                data=text.encode("utf-8"),
+                headers={
+                    "Title": "H3 ready" if ok else "H3 problem",
+                    "Priority": "high",
+                    "Tags": "white_check_mark" if ok else "warning",
+                },
+            ) as response:
+                await response.read()
+    except Exception as exc:
+        print(f"[H3] ntfy post failed: {exc}")
+
+
+async def _notify_watch() -> None:
+    started = time.time()
+    while not _NOTIFY["sent"] and _NOTIFY["topic"]:
+        done, ok, text = _notify_summary()
+        if done or time.time() - started > 90 * 60:
+            if not done:
+                ok, text = False, "90分たっても準備が終わっていません。設定画面で確認してください。"
+            _NOTIFY["sent"] = True
+            await _notify_post(_NOTIFY["topic"], text, ok)
+            return
+        await asyncio.sleep(10)
+
+
+def _notify_ensure_task() -> None:
+    task = _NOTIFY.get("task")
+    if _NOTIFY["topic"] and not _NOTIFY["sent"] and not (task and not task.done()):
+        _NOTIFY["task"] = asyncio.create_task(_notify_watch())
+
+
+@routes.post("/h3-mobile/api/notify")
+async def h3_mobile_notify(request):
+    try:
+        body = json.loads(await request.text() or "{}")
+    except Exception:
+        body = {}
+    topic = _notify_clean(body.get("topic") if isinstance(body, dict) else "")
+    if not topic:
+        return web.json_response({"ok": False, "error": "topic required"}, status=400)
+    if topic != _NOTIFY["topic"]:
+        _NOTIFY["topic"] = topic
+        _NOTIFY["sent"] = False
+        try:
+            _NOTIFY_FILE.write_text(topic)
+        except Exception:
+            pass
+    _notify_ensure_task()
+    return web.json_response({"ok": True, "sent": _NOTIFY["sent"]})
+
+
+async def _notify_startup(_app):
+    try:
+        if _NOTIFY_FILE.is_file():
+            _NOTIFY["topic"] = _notify_clean(_NOTIFY_FILE.read_text())
+    except Exception:
+        pass
+    _notify_ensure_task()
+
+
+if _notify_startup not in PromptServer.instance.app.on_startup:
+    PromptServer.instance.app.on_startup.append(_notify_startup)
