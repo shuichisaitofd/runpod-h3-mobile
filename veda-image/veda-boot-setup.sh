@@ -1,5 +1,5 @@
 #!/bin/bash
-# Veda long-video TEST image (branch h3-longtest): runs in the background at Pod boot. Idempotent. Same steps as restore.sh (1,2 + predictor only).
+# b3 SPEED TEST image (branch h3-b3; ComfyUI v0.47.0 + INT8 attention). Based on: Veda long-video TEST image (branch h3-longtest): runs in the background at Pod boot. Idempotent. Same steps as restore.sh (1,2 + predictor only).
 # Log: /workspace/veda_boot_setup.log   Status: /workspace/veda_boot_status.txt
 W=/workspace/runpod-slim
 C=$W/ComfyUI
@@ -10,7 +10,7 @@ PRED=$C/$PRED_REL
 PRED_SIZE=275415648
 PRED_SHA=2a8d8845c5342756a2781e8e69563940e4bb573c9a40ebb534915ff8fd76573a
 PRED_URL=https://huggingface.co/Veda-Sparse/Minimax-H3-T2VA-Veda-8NFE-600Step-Preview/resolve/main/minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors
-TAG=v0.38.0
+TAG=v0.47.0
 STATUS=/workspace/veda_boot_status.txt
 log() { echo "[$(date -u +%FT%TZ)] $*"; }
 status() { echo "$*" > "$STATUS"; log "STATUS: $*"; }
@@ -90,6 +90,23 @@ for p in glob.glob('/workspace/runpod-slim/ComfyUI/custom_nodes/ComfyUI-H3-Mobil
         print('sage disabled in', p)
 PYEOF
 fi
+
+# 2d. b3 test image only: use ComfyUI's INT8 attention (ModelAttentionBackend, "comfy kitchen attention") instead of SageAttention in the H3 Mobile workflows.
+# If the GPU/build has no INT8 attention, ComfyUI logs a warning and falls back to PyTorch attention (no crash).
+"$PY/python" - <<'PYEOF' || log "could not edit the workflows (b3)"
+import glob, json
+for p in glob.glob('/workspace/runpod-slim/ComfyUI/custom_nodes/ComfyUI-H3-Mobile/api_workflows/*.json'):
+    g = json.load(open(p))
+    n = 0
+    for v in g.values():
+        if isinstance(v, dict) and v.get('class_type') == 'PathchSageAttentionKJ':
+            v['class_type'] = 'ModelAttentionBackend'
+            v['inputs'] = {'model': v['inputs']['model'], 'attention': 'comfy kitchen attention'}
+            n += 1
+    if n:
+        json.dump(g, open(p, 'w'), indent=2)
+        print('kitchen INT8 attention in', p)
+PYEOF
 
 # 3. Predictor model (275 MB, size + sha256 checked)
 if ! { [ -f "$PRED" ] && [ "$(stat -c %s "$PRED")" = "$PRED_SIZE" ] && [ "$(sha256sum "$PRED" | cut -d' ' -f1)" = "$PRED_SHA" ]; }; then
