@@ -108,6 +108,16 @@ for p in glob.glob('/workspace/runpod-slim/ComfyUI/custom_nodes/ComfyUI-H3-Mobil
         print('kitchen INT8 attention in', p)
 PYEOF
 
+# 2e. b5 test image only: merged Sulphur3 / 10Eros Max / Singularity V2 model (INT8 ConvRot, about 21 GB)
+B5M="$C/models/diffusion_models/Sulphur3_10ErosMax_SingularityV2_TriPRISM_TurboFusion_realism_int8_convrot.safetensors"
+if [ ! -s "$B5M" ]; then
+  status "WORKING: downloading the b5 merged model (about 21 GB, takes several minutes)"
+  mkdir -p "$(dirname "$B5M")"
+  if curl -fL --retry 5 --retry-delay 5 -C - -o "$B5M.part" "https://huggingface.co/OliviaRossi/Minimax-H3-Sulphur3-10Erosmax-SingularityV2-TriPrism-TurboFusion/resolve/main/Sulphur3_10ErosMax_SingularityV2_TriPRISM_TurboFusion_realism_int8_convrot.safetensors" && [ "$(stat -c %s "$B5M.part")" -gt 20000000000 ]; then
+    mv "$B5M.part" "$B5M"; log "b5 merged model installed"
+  else rm -f "$B5M.part"; log "b5 merged model download failed (b5 test)"; fi
+fi
+
 # 3. Predictor model (275 MB, size + sha256 checked)
 if ! { [ -f "$PRED" ] && [ "$(stat -c %s "$PRED")" = "$PRED_SIZE" ] && [ "$(sha256sum "$PRED" | cut -d' ' -f1)" = "$PRED_SHA" ]; }; then
   status "WORKING: downloading the Veda predictor model (275 MB)"
