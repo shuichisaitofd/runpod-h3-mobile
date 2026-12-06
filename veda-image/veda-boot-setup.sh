@@ -1,5 +1,5 @@
 #!/bin/bash
-# b3 SPEED TEST image (branch h3-b3; ComfyUI v0.47.0 + INT8 attention). Based on: Veda long-video TEST image (branch h3-longtest): runs in the background at Pod boot. Idempotent. Same steps as restore.sh (1,2 + predictor only).
+# b3/b4 SPEED TEST image (branch h3-b3; ComfyUI v0.47.0 + INT8 attention). Based on: Veda long-video TEST image (branch h3-longtest): runs in the background at Pod boot. Idempotent. Same steps as restore.sh (1,2 + predictor only).
 # Log: /workspace/veda_boot_setup.log   Status: /workspace/veda_boot_status.txt
 W=/workspace/runpod-slim
 C=$W/ComfyUI
@@ -107,6 +107,19 @@ for p in glob.glob('/workspace/runpod-slim/ComfyUI/custom_nodes/ComfyUI-H3-Mobil
         json.dump(g, open(p, 'w'), indent=2)
         print('kitchen INT8 attention in', p)
 PYEOF
+
+# 2e. b4 test image only: PDMD 2-step LoRA (Kijai conversion of the PDMD 2-NFE LoRA) for the 10Eros I2V test.
+# Not SHA-pinned (not verified yet): only a size sanity check. A failed download is logged and does not stop the setup.
+PDMD="$C/models/loras/minimax_h3_pdmd_2step_lora_avg_rank_38_bf16.safetensors"
+if [ ! -s "$PDMD" ]; then
+  status "WORKING: downloading the PDMD 2-step LoRA (about 381 MB)"
+  mkdir -p "$(dirname "$PDMD")"
+  if curl -fL --retry 5 --retry-delay 5 -C - -o "$PDMD.part" "https://huggingface.co/Kijai/MiniMax-H3-experimental/resolve/main/loras/minimax_h3_pdmd_2step_lora_avg_rank_38_bf16.safetensors" && [ "$(stat -c %s "$PDMD.part")" -gt 100000000 ]; then
+    mv "$PDMD.part" "$PDMD"; log "PDMD 2-step LoRA installed"
+  else
+    rm -f "$PDMD.part"; log "PDMD 2-step LoRA download failed (b4 test)"
+  fi
+fi
 
 # 3. Predictor model (275 MB, size + sha256 checked)
 if ! { [ -f "$PRED" ] && [ "$(stat -c %s "$PRED")" = "$PRED_SIZE" ] && [ "$(sha256sum "$PRED" | cut -d' ' -f1)" = "$PRED_SHA" ]; }; then
