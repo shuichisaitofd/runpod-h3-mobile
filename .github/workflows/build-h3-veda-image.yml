@@ -1,9 +1,9 @@
-name: Build H3 b3 Speed Test Image
+name: Build H3 b4 PDMD Test Image
 
 on:
   workflow_dispatch:
   push:
-    branches: [h3-b3]
+    branches: [h3-b4]
     paths:
       - Dockerfile.veda
       - veda-image/**
@@ -44,4 +44,4 @@ jobs:
           push: true
           pull: true
           tags: |
-            ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-b3-${{ github.sha }}
+            ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-b4-${{ github.sha }}
