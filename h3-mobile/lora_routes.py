@@ -130,6 +130,8 @@ MANAGED_AUTO = {
     'Panties_v1.safetensors',
     'Orgasm_Masturbate_v1.4.safetensors',
     'Nipple_v2.safetensors',
+    'BJ_v3.safetensors',
+    'Squirt_HM_v2.safetensors.safetensors',
 }
 
 # User-supplied LoRAs remain file-upload only; there is no user URL/Civitai
