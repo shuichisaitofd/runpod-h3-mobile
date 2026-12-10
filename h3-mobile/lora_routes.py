@@ -64,6 +64,7 @@ MANAGED_LORA_SPECS = {
     "Eros_PLoRA.safetensors": "9917c25de4ec178260272c33569eac51b60220f47b876a903685dfb559d306a4",
     "Eros_SilverAnel_Warmup.safetensors": "667c2807c3a3628917f1a4013a27dbf086c5bbd8b9d925e6a830f5117b899391",
     "Eros_SlopBounce.safetensors": "97b83c7aea9e3cd644ce82e8a3dc1b99c743a66649f73222eccf0ba09f07f62f",
+    "minmax-timefreeze_8448.safetensors": "0adbae8c98e757db6072947023d2251e6d8079a1a11cfff0c760c3cd92b21996",
 }
 
 MANAGED_LORA_SPECS['NSFWunlocked3_e995_r12.safetensors'] = '18c15cf680f4ffce20d505627a95c0fcfbedf3bb2b74e5091362be160fb6cef7'
