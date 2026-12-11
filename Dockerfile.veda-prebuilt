@@ -1,0 +1,38 @@
+# Experimental b3 image. The existing image and all production tags stay intact.
+FROM ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-b3-25bbab50b57ccdca2af9dacf8af6c39a0759a42e@sha256:0be822205ab8c00060924c899ddf52512ff0d34d3733792c53d121182003fd8c
+
+ARG COMFYUI_COMMIT=4ff9e8438fef74e5953a852e9ce22b738f0c837a
+ARG VEDA_COMMIT=60bfae688897dc41bc8685ca9f3130d7ed8f3b0c
+ARG CONTINUATION_COMMIT=4b1edd678de7356beebf3761b2532a35e07d0389
+ARG H3_BUILD_REV=local
+ENV PIP_CONSTRAINT=/opt/comfyui-runtime-constraints.txt
+
+# Install into the image's system packages. The standard first-boot venv uses
+# --system-site-packages, so no pip or git operations are needed at Pod boot.
+RUN cd /opt/comfyui-baked && \
+    git fetch --depth 1 origin tag v0.47.0 && git checkout --detach v0.47.0 && \
+    test "$(git rev-parse HEAD)" = "$COMFYUI_COMMIT" && \
+    python3.12 -m pip install --no-cache-dir -r requirements.txt && \
+    cd custom_nodes && \
+    git clone https://github.com/veda-sparse/Veda-on-ComfyUI.git Veda-on-ComfyUI && \
+    git -C Veda-on-ComfyUI checkout --detach "$VEDA_COMMIT" && \
+    python3.12 -m pip install --no-cache-dir -r Veda-on-ComfyUI/requirements.txt && \
+    git clone https://github.com/HerrgottMargott/Herrgotts-H3-Infinite-Continuation-Suite.git Herrgotts-H3-Infinite-Continuation-Suite && \
+    git -C Herrgotts-H3-Infinite-Continuation-Suite checkout --detach "$CONTINUATION_COMMIT" && \
+    sed -i 's/^COMFYUI_VERSION=.*/COMFYUI_VERSION=v0.47.0/' /opt/comfyui-baked/.runpod-bundle-version && \
+    printf '\nH3_VEDA_PREBUILT=%s\n' "$H3_BUILD_REV" >> /opt/comfyui-baked/.runpod-bundle-version
+
+# Predictor is public, size + sha256 pinned; no credentials are used.
+RUN mkdir -p /opt/comfyui-baked/models/veda && \
+    curl -fL --retry 3 -o /opt/comfyui-baked/models/veda/minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors \
+      https://huggingface.co/Veda-Sparse/Minimax-H3-T2VA-Veda-8NFE-600Step-Preview/resolve/main/minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors && \
+    echo '2a8d8845c5342756a2781e8e69563940e4bb573c9a40ebb534915ff8fd76573a  /opt/comfyui-baked/models/veda/minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors' | sha256sum -c -
+
+COPY veda-prebuilt/ /opt/h3-veda-prebuilt/
+# Patch a known startup hook, before the first ComfyUI process and auto downloads.
+# Add the pinned nodes to standard image-managed sync for existing workspaces.
+RUN python3.12 /opt/h3-veda-prebuilt/configure_image.py && \
+    python3.12 /opt/h3-veda-prebuilt/runtime.py --validate-image && \
+    python3.12 -m pip check && \
+    bash -n /start.sh && bash -n /opt/h3-veda-prebuilt/entrypoint.sh
+ENTRYPOINT ["/opt/h3-veda-prebuilt/entrypoint.sh"]
