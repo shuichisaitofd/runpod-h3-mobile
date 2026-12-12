@@ -6,6 +6,7 @@ on:
     branches: [h3-b3]
     paths:
       - Dockerfile.veda
+      - h3-mobile/lora_routes.py
       - veda-image/**
       - .github/workflows/build-h3-veda-image.yml
 
