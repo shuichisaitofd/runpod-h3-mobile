@@ -27,7 +27,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: Dockerfile.veda-prebuilt
+          file: Dockerfile.veda-cpu12
           platforms: linux/amd64
           push: true
           build-args: H3_BUILD_REV=${{ github.sha }}

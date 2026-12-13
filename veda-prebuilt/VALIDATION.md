@@ -49,3 +49,11 @@ Compared with the original prebuilt base, current h3-b3 adds exactly three LoRA 
 User chose on 2026-12-13 JST: do not add a GPU Pod now; prepare the image and selector for next use only. Do not publish the default selector before GPU validation. Selector draft: https://github.com/shuichisaitofd/h3-studio-next/pull/3 . No new billable resources were created.
 
 Prepared image published: `ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-b3-veda-prebuilt-238bbe6d3c0b572bb37c3c693df41b1130727a4f`. Registry index digest: `sha256:e11fdb33f16b7a8af3e1bc010c4286f1c88361a80c904babf6c1b8a3493b130f`; linux/amd64 manifest is present. This is build/registry verification only, not a GPU generation or timing result.
+
+## Permanent CPU limit and adoption — 2026-12-13 JST
+
+The user terminated the old Pod, then authorized saving the successful CPU-12 settings in the image and switching the default b3 launch image, without starting another GPU. Preparation-only scope above is superseded for this default-selector publication; GPU timing/generation verification still waits until the user's next use.
+
+Dockerfile.veda-cpu12 extends the published prepared 238bbe6 image by digest. It retains ComfyUI/Veda/predictor/continuation and the current LoRA catalog. The entrypoint exports OMP/MKL/OpenBLAS/NumExpr limits before the interpreter starts. The H3CPUThreads custom-node hook sets Torch intra-op/inter-op to 12 after ComfyUI has initialized its CUDA allocator. The earlier runpy/early-Torch-import launcher is not used. Standard image-managed node sync includes this hook on every new Pod. No pip/git/model downloads are added at startup.
+
+CPU-safe tests cover workflow preservation, managed-node installation/idempotence, and Torch thread limits. Docker build also imports the actual Torch hook on a CPU runner and validates the pinned runtime and predictor. This does not measure generation speed or boot time on a GPU.

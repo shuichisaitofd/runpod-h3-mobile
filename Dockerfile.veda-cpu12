@@ -1,0 +1,12 @@
+# Extend the verified prepared image without repeating git/pip/model downloads.
+FROM ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-b3-veda-prebuilt-238bbe6d3c0b572bb37c3c693df41b1130727a4f@sha256:e11fdb33f16b7a8af3e1bc010c4286f1c88361a80c904babf6c1b8a3493b130f
+ARG H3_BUILD_REV=local
+ENV OMP_NUM_THREADS=12 MKL_NUM_THREADS=12 OPENBLAS_NUM_THREADS=12 NUMEXPR_NUM_THREADS=12
+COPY veda-prebuilt/ /opt/h3-veda-prebuilt/
+RUN python3.12 /opt/h3-veda-prebuilt/configure_cpu.py && \
+    python3.12 /opt/h3-veda-prebuilt/runtime.py --validate-image && \
+    python3.12 /opt/h3-veda-prebuilt/cpu_threads.py && \
+    python3.12 -m pip check && \
+    bash -n /start.sh && bash -n /opt/h3-veda-prebuilt/entrypoint.sh && \
+    printf '\nH3_CPU12_BUILD=%s\n' "$H3_BUILD_REV" >> /opt/comfyui-baked/.runpod-bundle-version
+ENTRYPOINT ["/opt/h3-veda-prebuilt/entrypoint.sh"]

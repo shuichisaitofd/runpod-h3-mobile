@@ -1,5 +1,7 @@
 #!/bin/bash
 set -Eeuo pipefail
+# Set before the normal ComfyUI interpreter starts; do not pre-import torch.
+export OMP_NUM_THREADS=12 MKL_NUM_THREADS=12 OPENBLAS_NUM_THREADS=12 NUMEXPR_NUM_THREADS=12
 mkdir -p /workspace
 export H3_VEDA_STARTED_AT
 H3_VEDA_STARTED_AT=$(date +%s)

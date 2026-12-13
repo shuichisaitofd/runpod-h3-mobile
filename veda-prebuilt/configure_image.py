@@ -1,5 +1,6 @@
 from pathlib import Path
 from runtime import patch_workflows
+from configure_cpu import install
 
 root = Path('/opt/comfyui-baked')
 patch_workflows(root)
@@ -12,3 +13,4 @@ hook = 'python main.py $FIXED_ARGS &'
 assert s.count(hook) == 1, 'Base startup launch hook changed'
 s = s.replace(hook, 'python /opt/h3-veda-prebuilt/runtime.py --prepare-workspace\n' + hook)
 start.write_text(s)
+install(root, start)
