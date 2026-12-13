@@ -47,3 +47,5 @@ The live b3 selector and current h3-l40s Pod use h3-b3-ee678147e70eb2e24169fe64b
 Compared with the original prebuilt base, current h3-b3 adds exactly three LoRA catalog entries. Those source commits have been retained here and the Dockerfile now copies the current catalog into the prepared image. Existing production tags and the running Pod are unchanged.
 
 User chose on 2026-12-13 JST: do not add a GPU Pod now; prepare the image and selector for next use only. Do not publish the default selector before GPU validation. Selector draft: https://github.com/shuichisaitofd/h3-studio-next/pull/3 . No new billable resources were created.
+
+Prepared image published: `ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-b3-veda-prebuilt-238bbe6d3c0b572bb37c3c693df41b1130727a4f`. Registry index digest: `sha256:e11fdb33f16b7a8af3e1bc010c4286f1c88361a80c904babf6c1b8a3493b130f`; linux/amd64 manifest is present. This is build/registry verification only, not a GPU generation or timing result.
