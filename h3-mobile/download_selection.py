@@ -29,7 +29,13 @@ def prepare_selection(body):
     kind, items = body.get('kind'), body.get('unwanted')
     if kind not in ('history', 'main', 'parts') or not isinstance(items, list) or len(items) > 10000:
         raise ValueError('不要動画の指定が不正です。')
-    excluded = frozenset(relative_file(item) for item in items)
+    excluded = {}
+    for item in items:
+        path = relative_file(item)
+        size, stamp = item.get('size'), item.get('mtime_ns')
+        if not isinstance(size, int) or size < 0 or not isinstance(stamp, str) or not stamp.isdigit():
+            raise ValueError('動画の更新情報が不正です。')
+        excluded[path] = (size, stamp)
     now = time.monotonic()
     for key in list(_selections):
         if _selections[key][0] <= now:
@@ -48,7 +54,13 @@ def filter_selection(files, output_dir, token, kind):
     if not selection or selection[0] <= time.monotonic() or selection[1] != kind:
         raise ValueError('選別ダウンロードの準備が無効か期限切れです。もう一度ダウンロードを押してください。')
     excluded = selection[2]
-    return [p for p in files if p.relative_to(output_dir).as_posix() not in excluded]
+    def keep(path):
+        signature = excluded.get(path.relative_to(output_dir).as_posix())
+        if signature is None:
+            return True
+        stat = path.stat()
+        return signature != (stat.st_size, str(stat.st_mtime_ns))
+    return [p for p in files if keep(p)]
 
 
 def register(routes, output_dir):
@@ -57,7 +69,18 @@ def register(routes, output_dir):
     @routes.post('/h3-mobile/api/download-selection')
     async def prepare(request):
         try:
-            result = prepare_selection(await request.json())
+            body = await request.json()
+            if isinstance(body, dict) and body.get('action') == 'mark' and body.get('version') == 1:
+                item = body.get('file')
+                relative = relative_file(item)
+                path = output_dir / relative
+                if not path.resolve().is_relative_to(output_dir.resolve()) or not path.is_file():
+                    raise ValueError('動画が見つかりません。')
+                stat = path.stat()
+                return web.json_response({'version': 1, 'file': {
+                    'filename': item['filename'], 'subfolder': item.get('subfolder', ''), 'type': 'output',
+                    'size': stat.st_size, 'mtime_ns': str(stat.st_mtime_ns)}})
+            result = prepare_selection(body)
         except (ValueError, TypeError):
             raise web.HTTPBadRequest(text='不要動画の指定を確認してください。')
         from .lora_routes import _long_is_part
@@ -67,6 +90,9 @@ def register(routes, output_dir):
         if kind != 'history':
             files = [p for p in files if _long_is_part(p) == (kind == 'parts')]
         remaining = filter_selection(files, output_dir, result['selection'], kind)
+        excluded = _selections[result['selection']][2]
+        result['stale'] = [p.relative_to(output_dir).as_posix() for p in remaining
+                           if p.relative_to(output_dir).as_posix() in excluded]
         if not remaining:
             del _selections[result['selection']]
             raise web.HTTPNotFound(text='ダウンロード対象の動画がありません（不要の印を確認してください）。')

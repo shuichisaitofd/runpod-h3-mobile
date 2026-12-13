@@ -35,7 +35,12 @@ class SelectionTests(unittest.IsolatedAsyncioTestCase):
     def tearDown(self): self.tmp.cleanup()
 
     def prepare(self, kind='main', filename='a.mp4', subfolder='video/test'):
-        return s.prepare_selection({'version':1,'kind':kind,'unwanted':[{'filename':filename,'subfolder':subfolder,'type':'output'}]})['selection']
+
+        item={'filename':filename,'subfolder':subfolder,'type':'output'}
+        path=self.root/subfolder/filename
+        if path.is_file():
+            stat=path.stat();item.update(size=stat.st_size,mtime_ns=str(stat.st_mtime_ns))
+        return s.prepare_selection({'version':1,'kind':kind,'unwanted':[item]})['selection']
 
     async def test_real_zip_handlers_exclude_before_archiving_and_preserve_originals(self):
         async def later(*args): pass
@@ -66,6 +71,11 @@ class SelectionTests(unittest.IsolatedAsyncioTestCase):
             finally: shutil.rmtree(response.path.parent)
         self.assertTrue(all(p.is_file() for p in (self.a,self.b,self.part)))
 
+    async def test_same_filename_replacement_is_not_excluded(self):
+        token=self.prepare()
+        self.a.write_bytes(b'new video content')
+        self.assertEqual(s.filter_selection([self.a,self.b],self.root,token,'main'),[self.a,self.b])
+
     async def test_scope_kind_expiry_and_legacy_requests(self):
         files=[self.a,self.b]
         token=self.prepare()
@@ -93,13 +103,16 @@ class SelectionTests(unittest.IsolatedAsyncioTestCase):
             s.__package__='selection_test_package'
             try:
                 s.register(routes,self.root)
-                body={'version':1,'kind':'main','unwanted':[{'filename':'a.mp4','subfolder':'video/test'}]}
+                body={'version':1,'action':'mark','file':{'filename':'a.mp4','subfolder':'video/test'}}
                 async def json():return body
                 request=types.SimpleNamespace(json=json)
+                mark=await handlers['/h3-mobile/api/download-selection'](request)
+                body={'version':1,'kind':'main','unwanted':[mark['file']]}
                 response=await handlers['/h3-mobile/api/download-selection'](request)
                 self.assertEqual(response['version'],1)
                 self.assertEqual(response['remaining'],1)
-                body['unwanted'].append({'filename':'b.mp4','subfolder':'video/test'})
+                stat=self.b.stat()
+                body['unwanted'].append({'filename':'b.mp4','subfolder':'video/test','size':stat.st_size,'mtime_ns':str(stat.st_mtime_ns)})
                 with self.assertRaisesRegex(HTTPError,'対象の動画がありません'):
                     await handlers['/h3-mobile/api/download-selection'](request)
             finally:s.__package__=old_package
