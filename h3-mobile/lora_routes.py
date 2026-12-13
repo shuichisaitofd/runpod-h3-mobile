@@ -1342,6 +1342,11 @@ async def h3_mobile_long_download(request):
     if vdir.is_dir():
         files = [p for p in vdir.rglob("*") if p.is_file() and p.suffix.lower() in _LONG_VIDEO_EXT]
     files = [p for p in files if _long_is_part(p) == (kind == "parts")]
+    from .download_selection import filter_selection
+    try:
+        files = filter_selection(files, _long_out(), request.query.get('selection'), 'parts' if kind == 'parts' else 'main')
+    except ValueError as error:
+        raise web.HTTPBadRequest(text=str(error))
     files.sort(key=lambda p: p.stat().st_mtime)
     if not files:
         raise web.HTTPNotFound(text="ダウンロードできる動画がありません。")

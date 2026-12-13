@@ -5,6 +5,7 @@ import os
 import shutil
 import tempfile
 import zipfile
+from .download_selection import filter_selection, register as register_download_selection
 
 import aiohttp
 from aiohttp import web
@@ -64,6 +65,7 @@ _download_state = {
     for key, spec in MODEL_SPECS.items()
 }
 routes = PromptServer.instance.routes
+register_download_selection(routes, OUTPUT_DIR)
 
 
 class SHA256MismatchError(RuntimeError):
@@ -275,8 +277,12 @@ async def h3_mobile_download_all(request):
     files = []
     if video_dir.is_dir():
         files = sorted((p for p in video_dir.rglob("*") if p.is_file() and p.suffix.lower() in allowed), key=lambda p: p.stat().st_mtime)
+    try:
+        files = filter_selection(files, OUTPUT_DIR, request.query.get('selection'), 'history')
+    except ValueError as error:
+        raise web.HTTPBadRequest(text=str(error))
     if not files:
-        raise web.HTTPNotFound(text="ダウンロードできる動画がありません。")
+        raise web.HTTPNotFound(text="ダウンロード対象の動画がありません（不要の印を確認してください）。")
     temp_dir = Path(tempfile.mkdtemp(prefix="h3-mobile-zip-"))
     zip_path = temp_dir / "h3-mobile-videos.zip"
     try:
