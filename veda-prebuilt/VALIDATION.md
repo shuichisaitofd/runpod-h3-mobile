@@ -45,3 +45,5 @@ GPU speedup is **unverified** until this test. Baking removes boot-time core/nod
 The live b3 selector and current h3-l40s Pod use h3-b3-ee678147e70eb2e24169fe64b23655078d6abcd6, which still starts the runtime upgrade installer. The prior prebuilt image built successfully in Actions run 48826402410, but the selector was never changed and the PR remains unmerged.
 
 Compared with the original prebuilt base, current h3-b3 adds exactly three LoRA catalog entries. Those source commits have been retained here and the Dockerfile now copies the current catalog into the prepared image. Existing production tags and the running Pod are unchanged.
+
+User chose on 2026-12-13 JST: do not add a GPU Pod now; prepare the image and selector for next use only. Do not publish the default selector before GPU validation. Selector draft: https://github.com/shuichisaitofd/h3-studio-next/pull/3 . No new billable resources were created.
