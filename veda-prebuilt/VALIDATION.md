@@ -39,3 +39,9 @@ New workflow tags only `h3-b3-veda-prebuilt-<full commit>`. It does not update m
 | First I2V video completion | not measured | not measured |
 
 GPU speedup is **unverified** until this test. Baking removes boot-time core/node/predictor network work; it adds image download size and does not remove large generation-model downloads. No number of minutes saved is claimed.
+
+## Adoption preparation — 2026-12-13 JST
+
+The live b3 selector and current h3-l40s Pod use h3-b3-ee678147e70eb2e24169fe64b23655078d6abcd6, which still starts the runtime upgrade installer. The prior prebuilt image built successfully in Actions run 48826402410, but the selector was never changed and the PR remains unmerged.
+
+Compared with the original prebuilt base, current h3-b3 adds exactly three LoRA catalog entries. Those source commits have been retained here and the Dockerfile now copies the current catalog into the prepared image. Existing production tags and the running Pod are unchanged.

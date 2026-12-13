@@ -29,6 +29,8 @@ RUN mkdir -p /opt/comfyui-baked/models/veda && \
     echo '2a8d8845c5342756a2781e8e69563940e4bb573c9a40ebb534915ff8fd76573a  /opt/comfyui-baked/models/veda/minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors' | sha256sum -c -
 
 COPY veda-prebuilt/ /opt/h3-veda-prebuilt/
+# Preserve the LoRA catalog added after the original prebuilt base image.
+COPY h3-mobile/lora_routes.py /opt/comfyui-baked/custom_nodes/ComfyUI-H3-Mobile/lora_routes.py
 # Patch a known startup hook, before the first ComfyUI process and auto downloads.
 # Add the pinned nodes to standard image-managed sync for existing workspaces.
 RUN python3.12 /opt/h3-veda-prebuilt/configure_image.py && \
