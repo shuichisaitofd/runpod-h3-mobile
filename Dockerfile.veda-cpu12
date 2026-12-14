@@ -3,6 +3,8 @@ FROM ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-b3-veda-prebuilt-238bbe6d3c0b572
 ARG H3_BUILD_REV=local
 ENV OMP_NUM_THREADS=12 MKL_NUM_THREADS=12 OPENBLAS_NUM_THREADS=12 NUMEXPR_NUM_THREADS=12
 COPY veda-prebuilt/ /opt/h3-veda-prebuilt/
+# Refresh the LoRA catalog (the base image carries an older lora_routes.py).
+COPY h3-mobile/lora_routes.py /opt/comfyui-baked/custom_nodes/ComfyUI-H3-Mobile/lora_routes.py
 RUN python3.12 /opt/h3-veda-prebuilt/configure_cpu.py && \
     python3.12 /opt/h3-veda-prebuilt/runtime.py --validate-image && \
     python3.12 /opt/h3-veda-prebuilt/cpu_threads.py && \
