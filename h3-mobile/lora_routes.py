@@ -329,11 +329,33 @@ async def _download_managed_lora(session, filename: str, asset: dict) -> None:
         state.update(status="error", error=str(exc))
 
 
+_H3_STARTUP_MODELS_SCHEDULED = asyncio.Event()
+
+
+async def _wait_for_startup_models():
+    """Give the required models the bandwidth before automatic optional LoRAs.
+
+    The startup callback sets the barrier after scheduling the default model.
+    Shielding prevents a cancelled LoRA task from cancelling model downloads.
+    Explicit on-demand LoRA requests bypass this wait.
+    """
+    await _H3_STARTUP_MODELS_SCHEDULED.wait()
+    core = list(getattr(_pkg, "_download_tasks", {}).values())
+    core.extend(_EROS_TASKS.values())
+    pending = [task for task in core if not task.done()]
+    if pending:
+        print("[H3 downloads] Automatic LoRAs queued behind required startup models")
+        await asyncio.gather(*(asyncio.shield(task) for task in pending), return_exceptions=True)
+    print("[H3 downloads] Required startup downloads settled; starting automatic LoRAs")
+
+
 async def _sync_managed_loras(names=None, on_demand=False) -> None:
     global _MANAGED_DOWNLOAD_TASK
     targets = list(names) if names else [n for n in MANAGED_LORA_SPECS if n in MANAGED_AUTO]
     timeout = aiohttp.ClientTimeout(total=None, connect=60, sock_read=180)
     try:
+        if not on_demand:
+            await _wait_for_startup_models()
         async with aiohttp.ClientSession(timeout=timeout) as session:
             async with session.get(
                 GITHUB_RELEASE_API,
@@ -719,10 +741,13 @@ async def h3_mobile_eros_prepare(request):
 
 
 async def _auto_eros_on_startup(_app):
-    # Veda test image: only the default 10Eros model is fetched automatically.
-    for key, spec in EROS_MODELS.items():
-        if spec.get("auto"):
-            _eros_start(key)
+    # Schedule every default model before releasing the optional-LoRA barrier.
+    try:
+        for key, spec in EROS_MODELS.items():
+            if spec.get("auto"):
+                _eros_start(key)
+    finally:
+        _H3_STARTUP_MODELS_SCHEDULED.set()
 
 
 if _auto_eros_on_startup not in PromptServer.instance.app.on_startup:
@@ -812,7 +837,9 @@ async def _h3_remote_size(session, url):
 if _pkg is not None and hasattr(_pkg, "_download_one") and not getattr(_pkg._download_one, "_h3_parallel", False):
     _h3_orig_download_one = _pkg._download_one
 
-    async def _h3_parallel_download_one(key):
+    _H3_CORE_DOWNLOAD_SLOTS = asyncio.Semaphore(2)
+
+    async def _h3_parallel_download_unlimited(key):
         spec = _pkg.MODEL_SPECS[key]
         dest = spec["path"]
         tmp = Path(str(dest) + ".part")
@@ -877,9 +904,20 @@ if _pkg is not None and hasattr(_pkg, "_download_one") and not getattr(_pkg._dow
             pass
         return await _h3_orig_download_one(key)
 
+    async def _h3_parallel_download_one(key):
+        # At most two common-model files compete with the separate eight-range
+        # default-model download. Preserve range validation / hashes / fallback.
+        try:
+            async with _H3_CORE_DOWNLOAD_SLOTS:
+                return await _h3_parallel_download_unlimited(key)
+        except asyncio.CancelledError:
+            _pkg._download_state[key]["status"] = "paused"
+            _pkg._download_tasks.pop(key, None)
+            raise
+
     _h3_parallel_download_one._h3_parallel = True
     _pkg._download_one = _h3_parallel_download_one
-    print("[H3] model downloads: 8 parallel connections")
+    print("[H3] model downloads: 8 ranges per file; at most 2 common-model files at once")
 
 
 # ---------------------------------------------------------------------------
