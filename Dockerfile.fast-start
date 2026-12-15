@@ -1,0 +1,7 @@
+# Same verified CPU12 / ComfyUI / Veda image, only download scheduling changes.
+FROM ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-b3-veda-prebuilt-c88418da4aa08baf668309cfa0aba7710149cff6@sha256:8f14bbb7bdb9b7c713ea1f406cb2a8860e4e071e3ed92176c8a583994745be3e
+ARG H3_BUILD_REV=local
+COPY h3-mobile/lora_routes.py /opt/comfyui-baked/custom_nodes/ComfyUI-H3-Mobile/lora_routes.py
+RUN python3.12 -m py_compile /opt/comfyui-baked/custom_nodes/ComfyUI-H3-Mobile/lora_routes.py && \
+    python3.12 /opt/h3-veda-prebuilt/runtime.py --validate-image && \
+    printf '\nH3_FAST_START_BUILD=%s\n' "$H3_BUILD_REV" >> /opt/comfyui-baked/.runpod-bundle-version
