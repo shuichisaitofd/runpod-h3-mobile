@@ -146,8 +146,9 @@ class FastStartTests(unittest.IsolatedAsyncioTestCase):
         constants = {n.targets[0].id: n.value for n in TREE.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
         self.assertEqual(ast.literal_eval(constants['_EROS_PARALLEL']), 8)
         auto = ast.literal_eval(constants['MANAGED_AUTO'])
-        self.assertEqual(len(auto), 33)
+        self.assertEqual(len(auto), 34)
         self.assertIn('HMNSFW_V4_minimax-h3.safetensors', auto)
+        self.assertIn('minimax-jav-voice-v2.safetensors', auto)
         self.assertNotIn('HMNSFW-Extreme-Realism.safetensors', auto)
 
 
