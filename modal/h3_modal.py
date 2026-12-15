@@ -270,15 +270,19 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:14px;wid
 button.sec{background:#26262b;color:#f2f2f2}code{word-break:break-all;background:#000;padding:2px 6px;border-radius:6px}
 </style></head><body>
 <h1>H3 on Modal（テスト）</h1>
-<div class="card"><div>状態：<b id="st">…</b></div><div class="s" id="sub"></div></div>
-<div class="card"><div>今月の使用：<b id="use">…</b></div><div class="s" id="use2"></div></div>
-<div class="card"><button id="start">GPUを起動</button><button class="sec" id="ext">停止を先に延ばす</button><button class="sec" id="stop">GPUを停止</button></div>
+<div class="card"><div>状態：<b id="st">未確認</b></div><div class="s" id="sub"></div></div>
+<div class="card"><div>今月の使用：<b id="use">未確認</b></div><div class="s" id="use2"></div></div>
+<div class="card"><button class="sec" id="check">状態・残高を確認</button><div class="s">残高は手動更新です。GPUの起動待ちだけ自動確認します。</div><button id="start">GPUを起動</button><button class="sec" id="ext">停止を先に延ばす</button><button class="sec" id="stop">GPUを停止</button></div>
 <div class="card s">H3 Studio β の設定で、Podの代わりにこのURLを登録します：<br><code id="me"></code><br>
 GPUは使われていない状態が""" + str(IDLE_MINUTES) + """分続くと自動で止まります。止まると動画は消えるので、先にダウンロードしてください。</div>
 <script>
 const me=location.origin;document.getElementById('me').textContent=me;
+let statusTimer=null,lastStatus=null;
+function cancelStatusTimer(){clearTimeout(statusTimer);statusTimer=null;}
+function scheduleStartingCheck(){cancelStatusTimer();if(lastStatus==='starting'&&!document.hidden)statusTimer=setTimeout(st,5000);}
 const L={stopped:'停止中',starting:'起動中',ready:'動いています',crashed:'エラーで停止'};
-async function st(){try{const j=await (await fetch('/h3modal/status',{cache:'no-store'})).json();
+async function st(){cancelStatusTimer();try{const j=await (await fetch('/h3modal/status',{cache:'no-store'})).json();
+lastStatus=j.status;scheduleStartingCheck();
 document.getElementById('st').textContent=L[j.status]||j.status||'停止中';
 let s='';if(j.status==='starting')s='起動中… '+Math.round((Date.now()/1000-j.since))+'秒（モデルのダウンロードは起動後に始まります）';
 if(j.status==='ready')s='自動停止まで あと約'+Math.ceil((j.idle_left||0)/60)+'分'+(j.busy?'（生成・ダウンロード中）':'');
@@ -292,11 +296,13 @@ async function us(){try{const j=await (await fetch('/h3modal/usage',{cache:'no-s
 document.getElementById('use').textContent='$'+j.used.toFixed(2)+' / $'+j.limit.toFixed(0)+'（残り $'+j.left.toFixed(2)+'）';
 document.getElementById('use2').textContent='GPU はあと約'+j.hours_left+'時間使えます（1時間 約$'+j.per_hour+'）。'+(j.source==='modal'?'Modal の集計（数分おくれます）':'目安（このページで動かした GPU の時間から計算）')+'。毎月1日に $'+j.limit.toFixed(0)+' に戻ります。';}
 catch(e){document.getElementById('use').textContent='取得できませんでした';}}
-st();us();setInterval(st,5000);setInterval(us,60000);
+document.getElementById('check').onclick=async e=>{const b=e.target;b.disabled=true;try{await st();await us();}finally{b.disabled=false;}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelStatusTimer();else scheduleStartingCheck();});
 </script></body></html>"""
 
 
-@app.function(image=web_image, cpu=1.0, memory=1024, scaledown_window=300, max_containers=1)
+# Lightweight control/proxy server. Status/billing checks do not start the GPU.
+@app.function(image=web_image, cpu=0.125, memory=256, scaledown_window=10, max_containers=1)
 @modal.concurrent(max_inputs=200)
 @modal.asgi_app()
 def web():
