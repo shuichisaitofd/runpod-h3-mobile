@@ -44,6 +44,7 @@ MANAGED_LORA_SPECS = {
     "MysticXXX_MMH3-V5.safetensors": "4168917daeb6e570a004bc6994f73d091b9f3e887f7e946bd00c0f2f7573e5f3",
     "h3-nipplesuck-step00007000-k3nk.safetensors": "a8561078f72c9ffdee3fd2b758374a2cc9e4f210a648cf71ed04acc6dfe11cf4",
     "minimax-jav-voice-v2.safetensors": "b0c7379b141ba8e6eb92df5b220cf5ecb106c916e9490221478fcd7ce47ef51b",
+    "MM-H3.-.Dildo.Masturbation.v2.safetensors": "9b70278c42cebfb741148fd43c1131e898aa5d196318c3e9e79c8ea507aa2669",
     "HMPussyV2.safetensors": "7b9559077d8ac623d52b64b438d8ad60cb85b31b6fecf011aab238b70962a2ed",
     "Rough.Sex.safetensors": "7c212b6f904db4f3841f74b08a1be334cbf9c68512d74c51138496ac15b095fd",
     "H3_speed_slider_1.1.safetensors": "593b074e8eb17bf9f858c3586fc12f53038dbfdd9634e146fe34a17e2661ca40",
