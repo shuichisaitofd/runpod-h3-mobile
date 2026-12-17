@@ -1373,6 +1373,111 @@ async def _long_rm_later(path, delay=3600):
     _shutil_mod.rmtree(path, ignore_errors=True)
 
 
+# ---------------------------------------------------------------------------
+# Unwanted videos ("不要にする" in the iPhone app). The app marks videos and, at bulk
+# download, sends the marks here; the ZIP is then built without them. Source videos
+# are never renamed, moved or deleted. Ported from Codex PR #9 (download_selection.py)
+# into this file because Modal refreshes only lora_routes.py at GPU start.
+# ---------------------------------------------------------------------------
+_SEL_TTL = 3600
+_SEL_MAX = 128
+_SELECTIONS = {}
+
+
+def _sel_relative(item):
+    from pathlib import PurePosixPath
+
+    if not isinstance(item, dict) or item.get("type", "output") != "output":
+        raise ValueError("output動画だけ指定できます。")
+    name, folder = item.get("filename"), item.get("subfolder", "")
+    if not isinstance(name, str) or not name or not isinstance(folder, str):
+        raise ValueError("動画の指定が不正です。")
+    if "/" in name or "\\" in name or "\\" in folder:
+        raise ValueError("動画のパスが不正です。")
+    raw = folder + "/" + name if folder else name
+    p = PurePosixPath(raw)
+    if p.is_absolute() or ".." in p.parts or "\x00" in raw or not p.parts or p.parts[0] != "video":
+        raise ValueError("videoフォルダ内の動画だけ指定できます。")
+    return str(p)
+
+
+def _sel_prepare(body):
+    if not isinstance(body, dict) or body.get("version") != 1:
+        raise ValueError("選別ダウンロードの形式が不正です。")
+    kind, items = body.get("kind"), body.get("unwanted")
+    if kind not in ("main", "parts") or not isinstance(items, list) or len(items) > 10000:
+        raise ValueError("不要動画の指定が不正です。")
+    excluded = {}
+    for item in items:
+        path = _sel_relative(item)
+        size, stamp = item.get("size"), item.get("mtime_ns")
+        if not isinstance(size, int) or size < 0 or not isinstance(stamp, str) or not stamp.isdigit():
+            raise ValueError("動画の更新情報が不正です。")
+        excluded[path] = (size, stamp)
+    now = _time.monotonic()
+    for key in list(_SELECTIONS):
+        if _SELECTIONS[key][0] <= now:
+            del _SELECTIONS[key]
+    if len(_SELECTIONS) >= _SEL_MAX:
+        raise ValueError("ダウンロードの準備が混み合っています。")
+    token = _uuid.uuid4().hex
+    _SELECTIONS[token] = (now + _SEL_TTL, kind, excluded)
+    return {"version": 1, "selection": token, "excluded": len(excluded)}
+
+
+def _sel_filter(files, output_dir, token, kind):
+    """No token: unchanged (old clients). A file is dropped only if its size and mtime still match the mark."""
+    if token is None:
+        return files
+    selection = _SELECTIONS.get(token)
+    if not selection or selection[0] <= _time.monotonic() or selection[1] != kind:
+        raise ValueError("選別ダウンロードの準備が無効か期限切れです。もう一度ダウンロードを押してください。")
+    excluded = selection[2]
+
+    def keep(path):
+        signature = excluded.get(path.relative_to(output_dir).as_posix())
+        if signature is None:
+            return True
+        stat = path.stat()
+        return signature != (stat.st_size, str(stat.st_mtime_ns))
+
+    return [p for p in files if keep(p)]
+
+
+@routes.post("/h3-mobile/api/download-selection")
+async def h3_mobile_download_selection(request):
+    output_dir = _long_out()
+    try:
+        body = await request.json()
+        if isinstance(body, dict) and body.get("action") == "mark" and body.get("version") == 1:
+            item = body.get("file")
+            path = output_dir / _sel_relative(item)
+            if not path.resolve().is_relative_to(output_dir.resolve()) or not path.is_file():
+                raise ValueError("動画が見つかりません。")
+            stat = path.stat()
+            return web.json_response({"version": 1, "file": {
+                "filename": item["filename"], "subfolder": item.get("subfolder", ""), "type": "output",
+                "size": stat.st_size, "mtime_ns": str(stat.st_mtime_ns)}})
+        result = _sel_prepare(body)
+    except (ValueError, TypeError, KeyError):
+        raise web.HTTPBadRequest(text="不要動画の指定を確認してください。")
+    except Exception:
+        raise web.HTTPBadRequest(text="不要動画の指定を確認してください。")
+    kind = _SELECTIONS[result["selection"]][1]
+    vdir = output_dir / "video"
+    files = [p for p in vdir.rglob("*") if p.is_file() and p.suffix.lower() in _LONG_VIDEO_EXT] if vdir.is_dir() else []
+    files = [p for p in files if _long_is_part(p) == (kind == "parts")]
+    remaining = _sel_filter(files, output_dir, result["selection"], kind)
+    excluded = _SELECTIONS[result["selection"]][2]
+    result["stale"] = [p.relative_to(output_dir).as_posix() for p in remaining
+                       if p.relative_to(output_dir).as_posix() in excluded]
+    if not remaining:
+        del _SELECTIONS[result["selection"]]
+        raise web.HTTPNotFound(text="ダウンロード対象の動画がありません（不要の印を確認してください）。")
+    result["remaining"] = len(remaining)
+    return web.json_response(result)
+
+
 @routes.get("/h3-mobile/api/long/download")
 async def h3_mobile_long_download(request):
     """kind=main: every video except the long-video parts (same as 一括ダウンロード without parts). kind=parts: parts only."""
@@ -1382,6 +1487,10 @@ async def h3_mobile_long_download(request):
     if vdir.is_dir():
         files = [p for p in vdir.rglob("*") if p.is_file() and p.suffix.lower() in _LONG_VIDEO_EXT]
     files = [p for p in files if _long_is_part(p) == (kind == "parts")]
+    try:
+        files = _sel_filter(files, _long_out(), request.query.get("selection"), "parts" if kind == "parts" else "main")
+    except ValueError as error:
+        raise web.HTTPBadRequest(text=str(error))
     files.sort(key=lambda p: p.stat().st_mtime)
     if not files:
         raise web.HTTPNotFound(text="ダウンロードできる動画がありません。")
