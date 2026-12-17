@@ -1490,10 +1490,10 @@ async def _notify_post(topic: str, text: str, ok: bool) -> None:
 
 
 async def _notify_watch() -> None:
-    started = time.time()
+    started = _time.time()
     while not _NOTIFY["sent"] and _NOTIFY["topic"]:
         done, ok, text = _notify_summary()
-        if done or time.time() - started > 90 * 60:
+        if done or _time.time() - started > 90 * 60:
             if not done:
                 ok, text = False, "90分たっても準備が終わっていません。設定画面で確認してください。"
             _NOTIFY["sent"] = True
@@ -1511,7 +1511,7 @@ def _notify_ensure_task() -> None:
 @routes.post("/h3-mobile/api/notify")
 async def h3_mobile_notify(request):
     try:
-        body = json.loads(await request.text() or "{}")
+        body = _json.loads(await request.text() or "{}")
     except Exception:
         body = {}
     topic = _notify_clean(body.get("topic") if isinstance(body, dict) else "")
