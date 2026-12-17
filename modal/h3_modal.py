@@ -132,16 +132,19 @@ def rp_deploy(key, gpu, image, name):
 
 def _ntfy(topic, text, title="H3 RunPod"):
     # urllib (not httpx): this also runs in the GPU image, where httpx may be missing.
+    # Title goes in the query string: HTTP headers cannot carry Japanese (latin-1 only).
     if not topic:
-        return
+        return False
     try:
+        import urllib.parse
         import urllib.request
-        req = urllib.request.Request("https://ntfy.sh/" + topic, data=text.encode(), method="POST",
-                                     headers={"Title": title, "Priority": "high",
-                                              "Click": "https://shuichisaitofd.github.io/h3-studio-next/"})
+        q = urllib.parse.urlencode({"title": title, "priority": "high",
+                                    "click": "https://shuichisaitofd.github.io/h3-studio-next/"})
+        req = urllib.request.Request("https://ntfy.sh/" + topic + "?" + q, data=text.encode(), method="POST")
         urllib.request.urlopen(req, timeout=15).read()
         return True
-    except Exception:
+    except Exception as exc:
+        print("ntfy failed:", str(exc)[:200])
         return False
 
 
