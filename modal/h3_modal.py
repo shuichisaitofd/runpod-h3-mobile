@@ -140,8 +140,9 @@ def _ntfy(topic, text, title="H3 RunPod"):
                                      headers={"Title": title, "Priority": "high",
                                               "Click": "https://shuichisaitofd.github.io/h3-studio-next/"})
         urllib.request.urlopen(req, timeout=15).read()
+        return True
     except Exception:
-        pass
+        return False
 
 
 web_lite = modal.Image.debian_slim(python_version="3.12").pip_install("httpx==0.28.1")
@@ -522,6 +523,18 @@ def web():
                                                "gpus": gpus})
         await rp_watch.spawn.aio(wid, key, gpus, image, topic)
         return JSONResponse({"ok": True, "watch": wid}, headers=cors)
+
+    # "テスト通知" button in b3. ntfy.sh refuses publishes from web pages (403 "blocked" with a browser Origin),
+    # so the page asks this server to send it.
+    @api.post("/h3modal/runpod/ntfy-test")
+    async def rp_ntfy_test(request: Request):
+        b = await rp_body(request)
+        topic = re.sub(r"[^A-Za-z0-9_-]", "", str(b.get("ntfy") or ""))[:64]
+        if not topic:
+            return JSONResponse({"ok": False, "error": "通知先がありません"}, headers=cors)
+        import asyncio
+        sent = await asyncio.to_thread(_ntfy, topic, "テスト通知です。これが届けば、確保と準備完了の通知も届きます。", "H3 テスト")
+        return JSONResponse({"ok": bool(sent), "error": None if sent else "ntfy に送れませんでした"}, headers=cors)
 
     @api.post("/h3modal/runpod/watch-status")
     async def rp_watch_status(request: Request):
