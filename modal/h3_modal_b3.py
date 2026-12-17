@@ -134,13 +134,16 @@ def rp_deploy(key, gpu, image, name):
     return {"ok": False, "noCapacity": busy, "error": msg}
 
 
-def _ntfy(topic, text):
+def _ntfy(topic, text, title="H3 RunPod"):
+    # urllib (not httpx): this also runs in the GPU image, where httpx may be missing.
     if not topic:
         return
     try:
-        import httpx
-        httpx.post("https://ntfy.sh/" + topic, content=text.encode(), timeout=15,
-                   headers={"Title": "H3 RunPod", "Priority": "high", "Click": "https://shuichisaitofd.github.io/h3-studio-next/"})
+        import urllib.request
+        req = urllib.request.Request("https://ntfy.sh/" + topic, data=text.encode(), method="POST",
+                                     headers={"Title": title, "Priority": "high",
+                                              "Click": "https://shuichisaitofd.github.io/h3-studio-next/"})
+        urllib.request.urlopen(req, timeout=15).read()
     except Exception:
         pass
 
@@ -166,6 +169,9 @@ def rp_watch(wid: str, key: str, gpus: list, image: str, topic: str = ""):
             state[k] = {"status": "ok", "id": res["id"], "gpu": gpu, "started": started, "tries": tries,
                         "gpus": gpus, "at": time.time()}
             _ntfy(topic, f"✅ RunPod {labels.get(gpu, gpu)} を確保しました（{res['id']}）。課金中です。H3 Studio β を開くと自動で切り替わります。")
+            if topic:
+                # hand the topic to the Pod from here, so "ready" comes even if the phone app stays closed
+                rp_pod_notify.spawn(res["id"], topic)
             return
         if not res.get("noCapacity"):
             state[k] = {"status": "error", "error": res.get("error"), "started": started, "tries": tries, "gpus": gpus}
@@ -179,8 +185,34 @@ def rp_watch(wid: str, key: str, gpus: list, image: str, topic: str = ""):
         time.sleep(10)
 
 
+@app.function(image=web_lite, cpu=0.125, memory=256, timeout=45 * 60)
+def rp_pod_notify(pod_id: str, topic: str):
+    """Give a new RunPod Pod the ntfy topic as soon as its ComfyUI answers (POST /h3-mobile/api/notify).
+    The Pod then sends "ready" itself when the Eros model and the auto LoRAs are in. Every 15 s, up to 40 min."""
+    import re
+
+    import httpx
+    pod_id = re.sub(r"[^a-z0-9]", "", str(pod_id or "").lower())[:40]
+    if not pod_id or not topic:
+        return
+    url = "https://" + pod_id + "-8188.proxy.runpod.net/h3-mobile/api/notify"
+    started = time.time()
+    while time.time() - started < 40 * 60:
+        try:
+            r = httpx.post(url, content=json.dumps({"topic": topic}), timeout=20,
+                           headers={"Content-Type": "text/plain"})
+            if r.status_code == 200 and (r.json() or {}).get("ok"):
+                print("ntfy topic handed to pod", pod_id)
+                return
+        except Exception:
+            pass
+        time.sleep(15)
+    _ntfy(topic, "40分たっても Pod（" + pod_id + "）につながらず、準備完了の通知を設定できませんでした。"
+                 "Pod を削除済みなら無視してください。")
+
+
 @app.function(image=gpu_image, gpu=GPU, cpu=2.0, memory=32768, timeout=6 * 3600, max_containers=1)
-def gpu_server(idle_minutes: int = IDLE_MINUTES):
+def gpu_server(idle_minutes: int = IDLE_MINUTES, topic: str = ""):
     import urllib.request
 
     def get(path, t=10):
@@ -203,6 +235,13 @@ def gpu_server(idle_minutes: int = IDLE_MINUTES):
         print("lora_routes.py refreshed from", LORA_ROUTES_REF)
     except Exception as ex:
         print("lora_routes.py refresh failed, using the baked copy:", ex)
+    if topic:
+        # lora_routes.py reads this file at ComfyUI startup and sends "ready" to ntfy when the model and LoRAs are in
+        try:
+            with open("/workspace/h3_ntfy_topic.txt", "w") as f:
+                f.write(topic)
+        except Exception as ex:
+            print("ntfy topic file failed:", ex)
     log = open(W + "/comfyui.log", "ab")
     proc = subprocess.Popen([C + "/.venv-cu128/bin/python", "main.py", "--listen", "0.0.0.0", "--port", "8188",
                              "--enable-cors-header"], cwd=C, stdout=log, stderr=subprocess.STDOUT, env=env)
@@ -255,6 +294,7 @@ def gpu_server(idle_minutes: int = IDLE_MINUTES):
                     break
     except Exception as exc:
         state["error"] = str(exc)[:500]
+        _ntfy(topic, "Modal の GPU がエラーで止まりました: " + str(exc)[:200], "H3 Modal")
         raise
     finally:
         _set(status="stopped", url=None, stopped_at=time.time())
@@ -381,7 +421,9 @@ def web():
         return JSONResponse(i, headers=cors)
 
     @api.post("/h3modal/start")
-    async def start():
+    async def start(request: Request):
+        b = await rp_body(request)
+        topic = re.sub(r"[^A-Za-z0-9_-]", "", str(b.get("ntfy") or ""))[:64]
         i = await info()
         if i["status"] in ("starting", "ready"):
             return JSONResponse({"ok": True, "already": True}, headers=cors)
@@ -390,7 +432,7 @@ def web():
         await state.put.aio("hb", time.time())
         await state.put.aio("error", None)
         await cancel_pending()
-        fc = await gpu_server.spawn.aio()
+        fc = await gpu_server.spawn.aio(IDLE_MINUTES, topic)
         await state.put.aio("call_id", fc.object_id)
         return JSONResponse({"ok": True}, headers=cors)
 
