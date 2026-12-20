@@ -126,7 +126,7 @@ def rp_deploy(key, gpu, image, name):
         return {"ok": True, "id": pod["id"], "gpu": gpu}
     errs = data.get("errors") if isinstance(data, dict) else None
     msg = str((errs[0] or {}).get("message") if errs else data)[:400]
-    busy = bool(re.search(r"no longer any instances|not available|no available|capacity|insufficient", msg, re.I))
+    busy = bool(re.search(r"no longer any instances|not available|no available|capacity|insufficient|does not have the resources|try a different machine", msg, re.I))
     return {"ok": False, "noCapacity": busy, "error": msg}
 
 
