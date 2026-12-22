@@ -82,6 +82,8 @@ MANAGED_LORA_SPECS['synth_pussy_e995_r8.safetensors'] = 'd0bead16f10ca3f421da0d6
 MANAGED_LORA_SPECS['throatfuck_e995_r11.safetensors'] = '203bf7994aeaa31c68ff738d8346c89a1202d81ac5a6736b5a14a68d5bcc91f7'
 MANAGED_LORA_SPECS['titfuck101_e995_r8.safetensors'] = 'b5ba8c2948e7938cd353bf62e38682d90928744d822a7d4b77d5516051e01d6e'
 MANAGED_LORA_SPECS['tongue_kiss_merge_e995_r8.safetensors'] = 'ffb1f72791861522b8f361d21c3a6ba9dff27d6f792478abed8a1033de7676db'
+MANAGED_LORA_SPECS['tear_off_clothes_e995_r8.safetensors'] = 'c48fa7b2decd7acd04e3744425a18759d05f038fe145e30b898cb469a1622fe6'
+MANAGED_LORA_SPECS['breast_size_sliderv2_e995_r4.safetensors'] = 'a6f06f9e592e46e7fa598205147b1c96e1e7be713dd2cbcb1747f0d5ff68f16a'
 
 # Extra managed files fetched directly from Hugging Face (commit-pinned URL, SHA-pinned above).
 MANAGED_HF_SOURCES = {
@@ -98,6 +100,8 @@ MANAGED_HF_SOURCES = {
     'throatfuck_e995_r11.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/throatfuck_e995_r11.safetensors', 61551656),
     'titfuck101_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/titfuck101_e995_r8.safetensors', 39013720),
     'tongue_kiss_merge_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/tongue_kiss_merge_e995_r8.safetensors', 44764616),
+    'tear_off_clothes_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/4c52a4f3f6929b112b697101d1b994e3620c9307/tear_off_clothes_e995_r8.safetensors', 40008624),
+    'breast_size_sliderv2_e995_r4.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/4c52a4f3f6929b112b697101d1b994e3620c9307/breast_size_sliderv2_e995_r4.safetensors', 20597600),
 }
 
 # Files downloaded automatically at every start. Everything else is on-demand (button).
@@ -115,6 +119,8 @@ MANAGED_AUTO = {
     'throatfuck_e995_r11.safetensors',
     'titfuck101_e995_r8.safetensors',
     'tongue_kiss_merge_e995_r8.safetensors',
+    'tear_off_clothes_e995_r8.safetensors',
+    'breast_size_sliderv2_e995_r4.safetensors',
     'Eros_AnimeNSFW.safetensors',
     'Eros_AssJiggle.safetensors',
     'Eros_CumMerge.safetensors',
