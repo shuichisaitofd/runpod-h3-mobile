@@ -217,7 +217,8 @@ def vast_call(method, path, key, body=None):
     """One Vast API call. Returns (status, data). The key is not logged."""
     import httpx
     try:
-        r = httpx.request(method, VAST + path, json=body, timeout=60,
+        url = ("https://console.vast.ai" + path) if path.startswith("/api/") else VAST + path
+        r = httpx.request(method, url, json=body, timeout=60,
                           headers={"Authorization": "Bearer " + key})
     except Exception as exc:
         return 599, {"msg": "Vast API: " + str(exc)[:200]}
@@ -234,6 +235,22 @@ def vast_err(code, data):
     if isinstance(data, dict):
         return (str(code) + ": " + str(data.get("msg") or data.get("error") or data))[:300]
     return str(code)
+
+
+def vast_instances(key):
+    """Every instance of the user. The v0 list is gone (410), so page through v1. Returns (instances, error)."""
+    from urllib.parse import urlencode
+    params = {"select_filters": "{}", "order_by": json.dumps([{"col": "id", "dir": "asc"}]), "limit": 25}
+    rows = []
+    for _ in range(40):
+        code, data = vast_call("GET", "/api/v1/instances/?" + urlencode(params), key)
+        if code >= 300 or not isinstance(data, dict) or not isinstance(data.get("instances"), list):
+            return None, vast_err(code, data)
+        rows.extend(data["instances"])
+        if not data.get("next_token"):
+            return rows, None
+        params["after_token"] = data["next_token"]
+    return None, "Vast の一覧が多すぎて読み切れません"
 
 
 def vast_offers(key, skip):
@@ -841,11 +858,11 @@ def web():
         key = str(b.get("key") or "")
         if not key:
             return reply({"ok": False, "error": "API key missing"})
-        code, data = await asyncio.to_thread(vast_call, "GET", "/instances/", key)
-        if code >= 300 or not isinstance(data, dict) or not isinstance(data.get("instances"), list):
-            return reply({"ok": False, "error": vast_err(code, data)})
+        rows, error = await asyncio.to_thread(vast_instances, key)
+        if error:
+            return reply({"ok": False, "error": error})
         pods = []
-        for i in data["instances"]:
+        for i in rows:
             pods.append({"id": i.get("id"), "name": i.get("label") or str(i.get("id")),
                          "status": i.get("actual_status") or "準備中", "costPerHr": i.get("dph_total"),
                          "gpu": i.get("gpu_name"), "url": await state.get.aio("vasturl:" + str(i.get("id")), None)})
