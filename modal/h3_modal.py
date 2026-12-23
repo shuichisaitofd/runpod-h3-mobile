@@ -185,8 +185,174 @@ def rp_watch(wid: str, key: str, gpus: list, image: str, topic: str = ""):
         time.sleep(10)
 
 
+# ---- Vast.ai one-tap (same idea as the RunPod watch above) ------------------
+VAST = "https://console.vast.ai/api/v0"
+VAST_DISK = 150
+VAST_MAX_PRICE = 1.0      # $/hour, machine + disk
+VAST_BOOT_LIMIT = 300     # a machine that is not running after 5 minutes is deleted and the next one is tried
+VAST_URL_LIMIT = 300      # after it runs, H3 must answer on its HTTPS address within this time
+VAST_TRIES = 3
+
+# Runs inside the new machine: start H3, open an HTTPS tunnel, tell this server the address.
+VAST_ONSTART = r"""#!/bin/bash
+mkdir -p /workspace
+nohup /opt/h3-veda-prebuilt/entrypoint.sh > /workspace/entry.log 2>&1 &
+curl -fsSL --retry 5 -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+chmod +x /tmp/cloudflared
+nohup /tmp/cloudflared tunnel --no-autoupdate --url http://localhost:8188 > /workspace/cf.log 2>&1 &
+for i in $(seq 1 60); do
+  U=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /workspace/cf.log | head -1)
+  [ -n "$U" ] && break
+  sleep 3
+done
+for i in $(seq 1 20); do
+  curl -fsS -m 20 -X POST __HELLO__ -H 'Content-Type: text/plain' \
+    -d "{\"watch\":\"__WID__\",\"token\":\"__TOKEN__\",\"url\":\"$U\"}" | grep -q '"ok":true' && break
+  sleep 10
+done
+"""
+
+
+def vast_call(method, path, key, body=None):
+    """One Vast API call. Returns (status, data). The key is not logged."""
+    import httpx
+    try:
+        r = httpx.request(method, VAST + path, json=body, timeout=60,
+                          headers={"Authorization": "Bearer " + key})
+    except Exception as exc:
+        return 599, {"msg": "Vast API: " + str(exc)[:200]}
+    try:
+        data = r.json()
+    except Exception:
+        data = {"msg": r.text[:300]}
+    return r.status_code, data
+
+
+def vast_err(code, data):
+    if code in (401, 403):
+        return "Vast の API キーが使えません（" + str(code) + "）"
+    if isinstance(data, dict):
+        return (str(code) + ": " + str(data.get("msg") or data.get("error") or data))[:300]
+    return str(code)
+
+
+def vast_offers(key, skip):
+    q = {"gpu_name": {"in": ["L40S"]}, "num_gpus": {"eq": 1}, "verified": {"eq": True},
+         "rentable": {"eq": True}, "reliability": {"gte": 0.98}, "cuda_max_good": {"gte": 13.0},
+         "disk_space": {"gte": VAST_DISK}, "inet_down": {"gte": 500}, "dph_total": {"lte": VAST_MAX_PRICE},
+         "allocated_storage": VAST_DISK, "type": "ondemand", "order": [["dph_total", "asc"]], "limit": 30}
+    code, data = vast_call("POST", "/bundles/", key, q)
+    if code >= 300 or not isinstance(data, dict):
+        return None, vast_err(code, data)
+    offers = [o for o in (data.get("offers") or []) if o.get("machine_id") not in skip]
+    # about 50 GB of models are downloaded at every start, so count the download price too
+    offers.sort(key=lambda o: float(o.get("dph_total") or 9) + 50 * float(o.get("inet_down_cost") or 0))
+    return offers, None
+
+
+def vast_destroy(key, iid):
+    """Delete and retry a few times: a machine left behind keeps billing."""
+    for _ in range(5):
+        code, data = vast_call("DELETE", "/instances/" + str(int(iid)) + "/", key)
+        if code < 300 or code == 404:
+            return True
+        time.sleep(5)
+    return False
+
+
+def vast_ready(url):
+    """True when ComfyUI answers through the tunnel."""
+    import httpx
+    try:
+        return httpx.get(url + "/system_stats", timeout=10).status_code == 200
+    except Exception:
+        return False
+
+
 @app.function(image=web_lite, cpu=0.125, memory=256, timeout=45 * 60)
-def rp_pod_notify(pod_id: str, topic: str):
+def vast_watch(wid: str, key: str, image: str, hello: str, idle_min: int, topic: str = ""):
+    """Rent the cheapest good L40S, wait until H3 is reachable. Progress goes to state['vast:<wid>']."""
+    import secrets
+    k = "vast:" + wid
+    started = time.time()
+    skip = set()
+    iid = None
+
+    def put(status, **kw):
+        state[k] = {"status": status, "started": started, **kw}
+
+    def stopped():
+        return bool(state.get("vast-stop:" + wid, False))
+
+    def fail(msg):
+        put("error", error=msg)
+        _ntfy(topic, "Vast を起動できませんでした: " + msg[:200], "H3 Vast")
+
+    try:
+        for attempt in range(1, VAST_TRIES + 1):
+            offers, err = vast_offers(key, skip)
+            if err:
+                return fail(err)
+            if not offers:
+                return fail("条件に合う空きの L40S がありません（上限 $%.2f/時）" % VAST_MAX_PRICE)
+            o = offers[0]
+            skip.add(o.get("machine_id"))
+            token = secrets.token_hex(16)
+            state["vast-token:" + wid] = token
+            onstart = VAST_ONSTART.replace("__HELLO__", hello).replace("__WID__", wid).replace("__TOKEN__", token)
+            code, data = vast_call("PUT", "/asks/" + str(int(o["id"])) + "/", key, {
+                "client_id": "me", "image": image, "disk": VAST_DISK, "label": "h3-" + wid[:8],
+                "runtype": "jupyter_proxy", "onstart": onstart, "cancel_unavail": True,
+                "env": "-e H3_IDLE_DELETE_MIN=" + str(int(idle_min))})
+            iid = data.get("new_contract") if isinstance(data, dict) else None
+            if code >= 300 or not iid:
+                if code in (400, 404, 410):
+                    continue      # this offer was taken: try the next one
+                return fail(vast_err(code, data))
+            price = round(float(o.get("dph_total") or 0), 3)
+            info = {"id": iid, "attempt": attempt, "price": price, "place": o.get("geolocation")}
+            put("booting", **info)
+            t0 = time.time()
+            running_at = None
+            while True:
+                time.sleep(10)
+                if stopped():
+                    gone = vast_destroy(key, iid)
+                    return put("stopped") if gone else fail("削除できませんでした。Vast の画面で削除してください（" + str(iid) + "）")
+                hi = state.get("vast-url:" + wid, None)
+                if hi and hi.get("token") == token and vast_ready(hi["url"]):
+                    url = hi["url"]
+                    state["vasturl:" + str(iid)] = url
+                    put("ok", url=url, at=time.time(), **info)
+                    _ntfy(topic, "✅ Vast L40S を確保しました（$%.2f/時）。課金中です。" % price, "H3 Vast")
+                    if topic:
+                        rp_pod_notify.spawn(str(iid), topic, url)
+                    return
+                code, data = vast_call("GET", "/instances/" + str(int(iid)) + "/", key)
+                ins = (data or {}).get("instances") if isinstance(data, dict) else None
+                status = (ins or {}).get("actual_status") if isinstance(ins, dict) else None
+                if status == "running" and running_at is None:
+                    running_at = time.time()
+                if status in ("exited", "offline", "unknown"):
+                    break
+                if running_at is None and time.time() - t0 > VAST_BOOT_LIMIT:
+                    break
+                if running_at is not None and time.time() - running_at > VAST_URL_LIMIT:
+                    break
+            put("retrying", **info)
+            if not vast_destroy(key, iid):
+                return fail("削除できませんでした。Vast の画面で削除してください（" + str(iid) + "）")
+            iid = None
+        fail("%d 台試しましたが、どれも起動しませんでした（削除済み）" % VAST_TRIES)
+    except BaseException:
+        if iid and (state.get(k) or {}).get("status") != "ok":
+            vast_destroy(key, iid)
+        put("error", error="中継の処理が止まりました。一覧を確認してください。")
+        raise
+
+
+@app.function(image=web_lite, cpu=0.125, memory=256, timeout=45 * 60)
+def rp_pod_notify(pod_id: str, topic: str, base: str = ""):
     """Give a new RunPod Pod the ntfy topic as soon as its ComfyUI answers (POST /h3-mobile/api/notify).
     The Pod then sends "ready" itself when the Eros model and the auto LoRAs are in. Every 15 s, up to 40 min."""
     import re
@@ -195,7 +361,7 @@ def rp_pod_notify(pod_id: str, topic: str):
     pod_id = re.sub(r"[^a-z0-9]", "", str(pod_id or "").lower())[:40]
     if not pod_id or not topic:
         return
-    url = "https://" + pod_id + "-8188.proxy.runpod.net/h3-mobile/api/notify"
+    url = (base or "https://" + pod_id + "-8188.proxy.runpod.net") + "/h3-mobile/api/notify"
     started = time.time()
     while time.time() - started < 40 * 60:
         try:
@@ -615,6 +781,85 @@ def web():
         return JSONResponse({"ok": False, "code": code,
                              "error": rest_err + " / GraphQL " + str(gcode) + ": " + (gmsg or "(no message)")},
                             headers=cors)
+
+    # ---- Vast.ai one-tap ------------------------------------------------------
+    def reply(data):
+        return JSONResponse(data, headers=cors)
+
+    def clean_wid(b):
+        return re.sub(r"[^0-9a-f]", "", str(b.get("watch") or ""))[:32]
+
+    @api.post("/h3modal/vast/watch")
+    async def vast_watch_start(request: Request):
+        import uuid
+        b = await rp_body(request)
+        key, image = str(b.get("key") or ""), str(b.get("image") or "")
+        if not key:
+            return reply({"ok": False, "error": "API key missing"})
+        if not image.startswith("ghcr.io/shuichisaitofd/runpod-h3-mobile:"):
+            return reply({"ok": False, "error": "image not allowed"})
+        try:
+            idle_min = max(5, min(180, int(b.get("idle_min") or 30)))
+        except (TypeError, ValueError):
+            idle_min = 30
+        topic = re.sub(r"[^A-Za-z0-9_-]", "", str(b.get("ntfy") or ""))[:64]
+        wid = uuid.uuid4().hex
+        hello = "https://" + request.url.netloc + "/h3modal/vast/hello"
+        await state.put.aio("vast:" + wid, {"status": "searching", "started": time.time()})
+        await vast_watch.spawn.aio(wid, key, image, hello, idle_min, topic)
+        return reply({"ok": True, "watch": wid})
+
+    @api.post("/h3modal/vast/hello")
+    async def vast_hello(request: Request):
+        b = await rp_body(request)
+        wid, token, url = clean_wid(b), str(b.get("token") or ""), str(b.get("url") or "")
+        want = await state.get.aio("vast-token:" + wid, None) if wid else None
+        if not want or token != want or not re.fullmatch(r"https://[a-z0-9-]+\.trycloudflare\.com", url):
+            return reply({"ok": False})
+        await state.put.aio("vast-url:" + wid, {"token": token, "url": url})
+        return reply({"ok": True})
+
+    @api.post("/h3modal/vast/watch-status")
+    async def vast_watch_status(request: Request):
+        wid = clean_wid(await rp_body(request))
+        st = await state.get.aio("vast:" + wid, None) if wid else None
+        if not st:
+            return reply({"ok": False, "error": "unknown watch"})
+        return reply({"ok": True, **st})
+
+    @api.post("/h3modal/vast/watch-stop")
+    async def vast_watch_stop(request: Request):
+        wid = clean_wid(await rp_body(request))
+        if wid:
+            await state.put.aio("vast-stop:" + wid, True)
+        return reply({"ok": True})
+
+    @api.post("/h3modal/vast/pods")
+    async def vast_pods(request: Request):
+        import asyncio
+        b = await rp_body(request)
+        key = str(b.get("key") or "")
+        if not key:
+            return reply({"ok": False, "error": "API key missing"})
+        code, data = await asyncio.to_thread(vast_call, "GET", "/instances/", key)
+        if code >= 300 or not isinstance(data, dict) or not isinstance(data.get("instances"), list):
+            return reply({"ok": False, "error": vast_err(code, data)})
+        pods = []
+        for i in data["instances"]:
+            pods.append({"id": i.get("id"), "name": i.get("label") or str(i.get("id")),
+                         "status": i.get("actual_status") or "準備中", "costPerHr": i.get("dph_total"),
+                         "gpu": i.get("gpu_name"), "url": await state.get.aio("vasturl:" + str(i.get("id")), None)})
+        return reply({"ok": True, "pods": pods})
+
+    @api.post("/h3modal/vast/delete")
+    async def vast_delete(request: Request):
+        import asyncio
+        b = await rp_body(request)
+        key, iid = str(b.get("key") or ""), str(b.get("id") or "")
+        if not key or not iid.isdigit():
+            return reply({"ok": False, "error": "API key or id missing"})
+        ok = await asyncio.to_thread(vast_destroy, key, iid)
+        return reply({"ok": ok, "error": None if ok else "削除できませんでした。Vast の画面で削除してください。"})
 
     @api.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
     async def proxy(path: str, request: Request):
