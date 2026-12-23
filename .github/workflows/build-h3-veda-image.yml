@@ -15,6 +15,7 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -p 'test_fast_start.py' -v
           python3 -m unittest discover -s tests -p 'test_download_selection.py' -v
+          python3 -m unittest discover -s tests -p 'test_idle_delete.py' -v
           python3 -m unittest discover -s tests -p 'test_veda_prebuilt.py' -v
           python3 -m py_compile h3-mobile/lora_routes.py
           bash -n veda-prebuilt/entrypoint.sh

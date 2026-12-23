@@ -1692,3 +1692,90 @@ async def _notify_startup(_app):
 
 if _notify_startup not in PromptServer.instance.app.on_startup:
     PromptServer.instance.app.on_startup.append(_notify_startup)
+
+
+# ---- Idle auto delete (RunPod / Vast) --------------------------------------
+# A forgotten Pod keeps billing. When nothing has been generated for
+# H3_IDLE_DELETE_MIN minutes (default 30, 0 = off), the Pod deletes itself with
+# the key that the provider puts inside it (it can only manage this one Pod).
+# Modal has neither variable and keeps its own idle stop.
+import threading as _idle_threading
+import time as _idle_time
+import urllib.request as _idle_request
+
+_IDLE = {"since": _idle_time.time(), "tries": 0, "error": None}
+
+
+def _idle_target():
+    env = os.environ
+    if env.get("CONTAINER_ID") and env.get("CONTAINER_API_KEY"):
+        return "vast"
+    if env.get("RUNPOD_POD_ID") and env.get("RUNPOD_API_KEY"):
+        return "runpod"
+    return None
+
+
+def _idle_minutes():
+    try:
+        return max(0, min(720, int(os.environ.get("H3_IDLE_DELETE_MIN", "30"))))
+    except ValueError:
+        return 30
+
+
+def _idle_http(method, url, key, body=None):
+    req = _idle_request.Request(url, data=body, method=method, headers={
+        "Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "h3-idle-delete/1"})
+    with _idle_request.urlopen(req, timeout=30) as res:
+        return res.read().decode("utf-8", "replace")
+
+
+def _idle_delete(provider):
+    env = os.environ
+    if provider == "vast":
+        cid = "".join(c for c in env["CONTAINER_ID"] if c.isdigit())
+        _idle_http("DELETE", "https://console.vast.ai/api/v0/instances/" + cid + "/", env["CONTAINER_API_KEY"])
+        return
+    pid = "".join(c for c in env["RUNPOD_POD_ID"] if c.isalnum())
+    query = '{"query":"mutation { podTerminate(input: { podId: \\"' + pid + '\\" }) }"}'
+    out = _idle_http("POST", "https://api.runpod.io/graphql", env["RUNPOD_API_KEY"], query.encode())
+    if '"errors"' in out:
+        raise RuntimeError(out[:200])
+
+
+def _idle_step(busy, now):
+    """One check. Returns True when the Pod should be deleted now."""
+    minutes = _idle_minutes()
+    if busy:
+        _IDLE["since"] = now
+        return False
+    return bool(minutes) and now - _IDLE["since"] >= minutes * 60
+
+
+def _idle_loop(provider):
+    while True:
+        _idle_time.sleep(30)
+        try:
+            busy = PromptServer.instance.prompt_queue.get_tasks_remaining() > 0
+            if _idle_step(busy, _idle_time.time()):
+                _IDLE["tries"] += 1
+                print("[h3-idle] no generation for %d minutes: deleting this %s machine" % (_idle_minutes(), provider))
+                _idle_delete(provider)
+                _IDLE["error"] = None
+                _idle_time.sleep(120)
+        except Exception as exc:
+            # the message never contains the key; try again at the next check
+            _IDLE["error"] = str(exc)[:200]
+            print("[h3-idle] delete failed:", _IDLE["error"])
+
+
+@routes.get("/h3-mobile/api/idle")
+async def h3_mobile_idle(request):
+    provider, minutes = _idle_target(), _idle_minutes()
+    idle = int(_idle_time.time() - _IDLE["since"])
+    return web.json_response({"enabled": bool(provider and minutes), "provider": provider, "minutes": minutes,
+                              "idle_seconds": idle, "left_seconds": max(0, minutes * 60 - idle),
+                              "tries": _IDLE["tries"], "error": _IDLE["error"]})
+
+
+if _idle_target() and _idle_minutes():
+    _idle_threading.Thread(target=_idle_loop, args=(_idle_target(),), daemon=True, name="h3-idle").start()
