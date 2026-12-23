@@ -865,8 +865,12 @@ def web():
         for i in rows:
             pods.append({"id": i.get("id"), "name": i.get("label") or str(i.get("id")),
                          "status": i.get("actual_status") or "準備中", "costPerHr": i.get("dph_total"),
-                         "gpu": i.get("gpu_name"), "url": await state.get.aio("vasturl:" + str(i.get("id")), None)})
-        return reply({"ok": True, "pods": pods})
+                         "gpu": i.get("gpu_name"), "startDate": i.get("start_date"),
+                         "url": await state.get.aio("vasturl:" + str(i.get("id")), None)})
+        # prepaid credit left. The user record also holds the API key, so only the number is passed on.
+        code, me = await asyncio.to_thread(vast_call, "GET", "/users/current/", key)
+        balance = me.get("credit") if code < 300 and isinstance(me, dict) else None
+        return reply({"ok": True, "pods": pods, "balance": balance})
 
     @api.post("/h3modal/vast/delete")
     async def vast_delete(request: Request):
