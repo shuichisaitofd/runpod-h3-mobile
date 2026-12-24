@@ -22,18 +22,33 @@ def status():
     return n['EROS_MODELS'], asyncio.run(n['h3_mobile_eros_status'](None))['models']
 
 
-class ModelRecipeTests(unittest.TestCase):
-    def test_triprism_is_registered_on_demand_with_its_recipe(self):
-        specs, out = status()
-        self.assertEqual([k for k, s in specs.items() if s['auto']], ['v10'])
-        self.assertEqual(out['triprism']['recipe']['steps'], 8)
-        self.assertIn(8, out['triprism']['recipe']['steps_options'])
-        self.assertEqual(out['triprism']['status'], 'missing')
-        self.assertEqual(len(specs['triprism']['sha256']), 64)
+def constants():
+    n = {}
+    for node in TREE.body:
+        t = node.targets[0] if isinstance(node, ast.Assign) else None
+        name = getattr(t, 'id', '') or getattr(getattr(t, 'value', None), 'id', '')
+        if name in ('MANAGED_LORA_SPECS', 'MANAGED_HF_SOURCES', 'MANAGED_AUTO'):
+            exec(compile(ast.Module([node], []), str(SOURCE), 'exec'), n)
+    return n
 
-    def test_other_models_have_no_recipe(self):
-        _, out = status()
+
+class ModelRecipeTests(unittest.TestCase):
+    def test_triprism_is_the_only_model_fetched_at_start(self):
+        specs, out = status()
+        self.assertEqual([k for k, s in specs.items() if s['auto']], ['triprism'])
         self.assertEqual([k for k, m in out.items() if m['recipe']], ['triprism'])
+
+    def test_presets_and_their_loras_are_fetched_at_start(self):
+        r = status()[1]['triprism']['recipe']
+        self.assertEqual([(p['id'], p['steps']) for p in r['presets']], [('8', 8), ('6', 6), ('4', 4), ('4lora', 4)])
+        self.assertIn(r['default'], [p['id'] for p in r['presets']])
+        c = constants()
+        files = [l['filename'] for p in r['presets'] for l in p.get('loras', [])]
+        self.assertEqual(len(files), 2)
+        for f in files:
+            self.assertEqual(len(c['MANAGED_LORA_SPECS'][f]), 64)
+            self.assertIn(f, c['MANAGED_AUTO'])
+            self.assertTrue(c['MANAGED_HF_SOURCES'][f][0].endswith('/' + f))
 
 
 if __name__ == '__main__':

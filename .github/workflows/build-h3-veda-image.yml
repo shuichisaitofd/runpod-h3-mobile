@@ -1,4 +1,4 @@
-name: Build H3 Fast Start Image
+name: Build H3 TriPrism Vast Test Image
 on:
   workflow_dispatch:
 permissions:
@@ -37,4 +37,4 @@ jobs:
           platforms: linux/amd64
           push: true
           build-args: H3_BUILD_REV=${{ github.sha }}
-          tags: ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-b3-fast-start-${{ github.sha }}
+          tags: ghcr.io/shuichisaitofd/runpod-h3-mobile:h3-tri-vast-${{ github.sha }}

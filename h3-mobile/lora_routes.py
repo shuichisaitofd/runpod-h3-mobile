@@ -84,9 +84,13 @@ MANAGED_LORA_SPECS['titfuck101_e995_r8.safetensors'] = 'b5ba8c2948e7938cd353bf62
 MANAGED_LORA_SPECS['tongue_kiss_merge_e995_r8.safetensors'] = 'ffb1f72791861522b8f361d21c3a6ba9dff27d6f792478abed8a1033de7676db'
 MANAGED_LORA_SPECS['tear_off_clothes_e995_r8.safetensors'] = 'c48fa7b2decd7acd04e3744425a18759d05f038fe145e30b898cb469a1622fe6'
 MANAGED_LORA_SPECS['breast_size_sliderv2_e995_r4.safetensors'] = 'a6f06f9e592e46e7fa598205147b1c96e1e7be713dd2cbcb1747f0d5ff68f16a'
+MANAGED_LORA_SPECS['minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors'] = 'ddfdd94f4c9a0f32bf3649bb8e98ca20db572e4db6bcd9cca546a5b33ea32d11'
+MANAGED_LORA_SPECS['minimax_h3_pdmd_4step_lora_avg_rank_57_bf16.safetensors'] = 'b5c62eb228a4f604890566ad698713703ed221302e0df1c067725c39f11efc37'
 
 # Extra managed files fetched directly from Hugging Face (commit-pinned URL, SHA-pinned above).
 MANAGED_HF_SOURCES = {
+    'minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors': ('https://huggingface.co/Kijai/MiniMax-H3-experimental/resolve/43680538b2fc75274b1852b41b1e9cc7956b5dfb/loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors', 366647000),
+    'minimax_h3_pdmd_4step_lora_avg_rank_57_bf16.safetensors': ('https://huggingface.co/Kijai/MiniMax-H3-experimental/resolve/43680538b2fc75274b1852b41b1e9cc7956b5dfb/loras/minimax_h3_pdmd_4step_lora_avg_rank_57_bf16.safetensors', 558735392),
     'NSFWunlocked3_e995_r12.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/NSFWunlocked3_e995_r12.safetensors', 50808792),
     'VBVR_e995_r48.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/VBVR_e995_r48.safetensors', 268404464),
     'breastplay_e995_r8.safetensors': ('https://huggingface.co/TenStrip/MMH3_Sulphur3Eros_Loras-MLP-energy-patches/resolve/f45ce1f73412e09275279d38504b517e3f6ff029/breastplay_e995_r8.safetensors', 34450696),
@@ -106,6 +110,8 @@ MANAGED_HF_SOURCES = {
 
 # Files downloaded automatically at every start. Everything else is on-demand (button).
 MANAGED_AUTO = {
+    'minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors',
+    'minimax_h3_pdmd_4step_lora_avg_rank_57_bf16.safetensors',
     'VBVR_e995_r48.safetensors',
     'NSFWunlocked3_e995_r12.safetensors',
     'breastplay_e995_r8.safetensors',
@@ -585,7 +591,7 @@ EROS_MODELS = {
         "url": "https://huggingface.co/TenStrip/10Eros-Max/resolve/main/10Eros_Max_8stepTurbo_v1.0_hybrid-int8_HQ.safetensors",
         "sha256": "776194990379ecaf81f8c56925164894f78f3ab27d905c23d85c1164f20ec5bc",
         "size": 22893198448,
-        "auto": True,
+        "auto": False,
     },
     "v2": {
         "label": "10Eros-Max 旧版 FL2VA INT8",
@@ -603,11 +609,19 @@ EROS_MODELS = {
         "url": "https://huggingface.co/OliviaRossi/Minimax-H3-Sulphur3-10Erosmax-SingularityV2-TriPrism-TurboFusion/resolve/main/Sulphur3_10ErosMax_SingularityV2_TriPRISM_TurboFusion_realism_int8_convrot.safetensors",
         "sha256": "75e7dbd540aaac8a14545fc01780da3c9940b89aed2c523f2f7786d36558540f",
         "size": 21057666992,
-        "auto": False,
+        "auto": True,
         "recipe": {
-            "steps": 8,
-            "steps_options": [4, 6, 8],
-            "sampler": "euler",
+            "default": "8",
+            "presets": [
+                {"id": "8", "label": "8", "steps": 8},
+                {"id": "6", "label": "6", "steps": 6},
+                {"id": "4", "label": "4", "steps": 4},
+                {"id": "4lora", "label": "4＋LoRA", "steps": 4, "loras": [
+                    {"key": "dmad", "label": "DMAD", "filename": "minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors", "strength": 0.7},
+                    {"key": "pdmd", "label": "PDMD", "filename": "minimax_h3_pdmd_4step_lora_avg_rank_57_bf16.safetensors", "strength": 0.3},
+                ]},
+            ],
+            "samplers": ["euler", "lcm"],
             "beta_schedule": {"alpha": 0.5, "beta": 0.7},  # = "beta57", which stock ComfyUI has no name for
             "shift_video": 12,
             "shift_audio": 3,
