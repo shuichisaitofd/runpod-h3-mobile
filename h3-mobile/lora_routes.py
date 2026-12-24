@@ -595,6 +595,24 @@ EROS_MODELS = {
         "size": 22484074696,
         "auto": False,
     },
+    # A model may carry its own sampling settings ("recipe"). The page (b3/model-recipe.js) applies them to the
+    # I2V workflow when this model is the one being used; models without a recipe keep the Turbo LoRA / 4-step flow.
+    "triprism": {
+        "label": "TriPrism TurboFusion INT8（8ステップ・Turbo内蔵）",
+        "filename": "Sulphur3_10ErosMax_SingularityV2_TriPRISM_TurboFusion_realism_int8_convrot.safetensors",
+        "url": "https://huggingface.co/OliviaRossi/Minimax-H3-Sulphur3-10Erosmax-SingularityV2-TriPrism-TurboFusion/resolve/main/Sulphur3_10ErosMax_SingularityV2_TriPRISM_TurboFusion_realism_int8_convrot.safetensors",
+        "sha256": "75e7dbd540aaac8a14545fc01780da3c9940b89aed2c523f2f7786d36558540f",
+        "size": 21057666992,
+        "auto": False,
+        "recipe": {
+            "steps": 8,
+            "steps_options": [4, 6, 8],
+            "sampler": "euler",
+            "beta_schedule": {"alpha": 0.5, "beta": 0.7},  # = "beta57", which stock ComfyUI has no name for
+            "shift_video": 12,
+            "shift_audio": 3,
+        },
+    },
 }
 _DM_DIRS = [Path(path) for path in folder_paths.get_folder_paths("diffusion_models")]
 _EROS_TASKS = {}
@@ -728,7 +746,12 @@ async def h3_mobile_eros_status(request):
     return web.json_response(
         {
             "models": {
-                key: {"label": spec["label"], "filename": spec["filename"], **_EROS_STATE[key]}
+                key: {
+                    "label": spec["label"],
+                    "filename": spec["filename"],
+                    "recipe": spec.get("recipe"),
+                    **_EROS_STATE[key],
+                }
                 for key, spec in EROS_MODELS.items()
             }
         }
