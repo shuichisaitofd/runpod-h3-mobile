@@ -192,6 +192,9 @@ VAST_MAX_PRICE = 1.0      # $/hour, machine + disk
 VAST_BOOT_LIMIT = 300     # a machine that is not running after 5 minutes is deleted and the next one is tried
 VAST_URL_LIMIT = 300      # after it runs, H3 must answer on its HTTPS address within this time
 VAST_TRIES = 3
+# Machines that came up in time are remembered in state["vast-good"] and rented first when they are free.
+VAST_GOOD_SEED = [56722]  # confirmed fast by the user, 2026-12-28
+VAST_GOOD_MAX = 20
 
 # Runs inside the new machine: start H3, open an HTTPS tunnel, tell this server the address.
 VAST_ONSTART = r"""#!/bin/bash
@@ -253,7 +256,23 @@ def vast_instances(key):
     return None, "Vast の一覧が多すぎて読み切れません"
 
 
-def vast_offers(key, skip):
+def vast_good_list():
+    good = state.get("vast-good", None)
+    return list(VAST_GOOD_SEED) if good is None else list(good)
+
+
+def vast_good_update(machine_id, ok):
+    """ok: put the machine at the front. Not ok (too slow): forget it."""
+    if not machine_id:
+        return
+    try:
+        rest = [m for m in vast_good_list() if m != machine_id]
+        state["vast-good"] = ([machine_id] + rest if ok else rest)[:VAST_GOOD_MAX]
+    except Exception as exc:  # remembering must never break a start
+        print("vast-good:", exc)
+
+
+def vast_offers(key, skip, good=()):
     q = {"gpu_name": {"in": ["L40S"]}, "num_gpus": {"eq": 1}, "verified": {"eq": True},
          "rentable": {"eq": True}, "reliability": {"gte": 0.98}, "cuda_max_good": {"gte": 13.0},
          "disk_space": {"gte": VAST_DISK}, "inet_down": {"gte": 500}, "dph_total": {"lte": VAST_MAX_PRICE},
@@ -264,6 +283,17 @@ def vast_offers(key, skip):
     offers = [o for o in (data.get("offers") or []) if o.get("machine_id") not in skip]
     # about 50 GB of models are downloaded at every start, so count the download price too
     offers.sort(key=lambda o: float(o.get("dph_total") or 9) + 50 * float(o.get("inet_down_cost") or 0))
+    # Remembered machines first (same conditions). They may not be among the 30 cheapest, so ask for them by id.
+    want = [m for m in good if m not in skip]
+    if want:
+        code, data = vast_call("POST", "/bundles/", key, dict(q, machine_id={"in": want}))
+        if code < 300 and isinstance(data, dict):
+            hit = {}
+            for o in data.get("offers") or []:
+                if o.get("machine_id") in want:
+                    hit.setdefault(o.get("machine_id"), o)
+            first = [hit[m] for m in want if m in hit]
+            offers = first + [o for o in offers if o.get("machine_id") not in hit]
     return offers, None
 
 
@@ -307,7 +337,7 @@ def vast_watch(wid: str, key: str, image: str, hello: str, idle_min: int, topic:
 
     try:
         for attempt in range(1, VAST_TRIES + 1):
-            offers, err = vast_offers(key, skip)
+            offers, err = vast_offers(key, skip, vast_good_list())
             if err:
                 return fail(err)
             if not offers:
@@ -341,6 +371,7 @@ def vast_watch(wid: str, key: str, image: str, hello: str, idle_min: int, topic:
                     url = hi["url"]
                     state["vasturl:" + str(iid)] = url
                     put("ok", url=url, at=time.time(), **info)
+                    vast_good_update(o.get("machine_id"), True)
                     _ntfy(topic, "✅ Vast L40S を確保しました（$%.2f/時）。課金中です。" % price, "H3 Vast")
                     if topic:
                         rp_pod_notify.spawn(str(iid), topic, url)
@@ -357,6 +388,7 @@ def vast_watch(wid: str, key: str, image: str, hello: str, idle_min: int, topic:
                 if running_at is not None and time.time() - running_at > VAST_URL_LIMIT:
                     break
             put("retrying", **info)
+            vast_good_update(o.get("machine_id"), False)
             if not vast_destroy(key, iid):
                 return fail("削除できませんでした。Vast の画面で削除してください（" + str(iid) + "）")
             iid = None
