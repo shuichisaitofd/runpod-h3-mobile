@@ -189,7 +189,9 @@ def rp_watch(wid: str, key: str, gpus: list, image: str, topic: str = ""):
 VAST = "https://console.vast.ai/api/v0"
 VAST_DISK = 150
 VAST_MAX_PRICE = 1.0      # $/hour, machine + disk
-VAST_BOOT_LIMIT = 300     # a machine that is not running after 5 minutes is deleted and the next one is tried
+# A machine that is not running yet is usually still pulling the image, so it is not deleted by elapsed time alone:
+VAST_BOOT_STALL = 300     # deleted when Vast's progress message has not changed for this long
+VAST_BOOT_MAX = 900       # or when it is still not running after this long
 VAST_URL_LIMIT = 300      # after it runs, H3 must answer on its HTTPS address within this time
 VAST_TRIES = 3
 
@@ -251,6 +253,16 @@ def vast_instances(key):
             return rows, None
         params["after_token"] = data["next_token"]
     return None, "Vast の一覧が多すぎて読み切れません"
+
+
+def vast_instance(key, iid):
+    """One instance, or {} when Vast cannot be read. Falls back to the v1 list."""
+    code, data = vast_call("GET", "/instances/" + str(int(iid)) + "/", key)
+    ins = data.get("instances") if code < 300 and isinstance(data, dict) else None
+    if isinstance(ins, dict) and ins:
+        return ins
+    rows, _ = vast_instances(key)
+    return next((i for i in rows or [] if i.get("id") == int(iid)), {})
 
 
 def vast_offers(key, skip):
@@ -331,6 +343,7 @@ def vast_watch(wid: str, key: str, image: str, hello: str, idle_min: int, topic:
             put("booting", **info)
             t0 = time.time()
             running_at = None
+            progress, moved_at = None, t0
             while True:
                 time.sleep(10)
                 if stopped():
@@ -345,14 +358,17 @@ def vast_watch(wid: str, key: str, image: str, hello: str, idle_min: int, topic:
                     if topic:
                         rp_pod_notify.spawn(str(iid), topic, url)
                     return
-                code, data = vast_call("GET", "/instances/" + str(int(iid)) + "/", key)
-                ins = (data or {}).get("instances") if isinstance(data, dict) else None
-                status = (ins or {}).get("actual_status") if isinstance(ins, dict) else None
+                ins = vast_instance(key, iid)
+                status = ins.get("actual_status")
+                msg = ins.get("status_msg")
+                if msg and msg != progress:
+                    progress, moved_at = msg, time.time()
                 if status == "running" and running_at is None:
                     running_at = time.time()
                 if status in ("exited", "offline", "unknown"):
                     break
-                if running_at is None and time.time() - t0 > VAST_BOOT_LIMIT:
+                if running_at is None and (time.time() - moved_at > VAST_BOOT_STALL
+                                           or time.time() - t0 > VAST_BOOT_MAX):
                     break
                 if running_at is not None and time.time() - running_at > VAST_URL_LIMIT:
                     break
