@@ -272,6 +272,19 @@ def vast_good_update(machine_id, ok):
         print("vast-good:", exc)
 
 
+def vast_instance(key, iid):
+    """One instance, or {} when Vast cannot be read. The single GET is what Vast's own client sends
+    (owner=me); if it gives no status, use the v1 list, which the pods screen already reads."""
+    code, data = vast_call("GET", "/instances/" + str(int(iid)) + "/?owner=me", key)
+    ins = data.get("instances") if code < 300 and isinstance(data, dict) else None
+    if isinstance(ins, dict) and ins.get("actual_status"):
+        return ins
+    rows, _ = vast_instances(key)
+    row = next((i for i in rows or [] if i.get("id") == int(iid)), {})
+    print("vast status via list:", iid, "single GET", code, "->", row.get("actual_status"))
+    return row
+
+
 def vast_offers(key, skip, good=()):
     q = {"gpu_name": {"in": ["L40S"]}, "num_gpus": {"eq": 1}, "verified": {"eq": True},
          "rentable": {"eq": True}, "reliability": {"gte": 0.98}, "cuda_max_good": {"gte": 13.0},
@@ -376,17 +389,18 @@ def vast_watch(wid: str, key: str, image: str, hello: str, idle_min: int, topic:
                     if topic:
                         rp_pod_notify.spawn(str(iid), topic, url)
                     return
-                code, data = vast_call("GET", "/instances/" + str(int(iid)) + "/", key)
-                ins = (data or {}).get("instances") if isinstance(data, dict) else None
-                status = (ins or {}).get("actual_status") if isinstance(ins, dict) else None
+                status = vast_instance(key, iid).get("actual_status")
                 if status == "running" and running_at is None:
                     running_at = time.time()
+                    print("vast running:", iid, round(running_at - t0), "s after renting")
                 if status in ("exited", "offline", "unknown"):
                     break
                 if running_at is None and time.time() - t0 > VAST_BOOT_LIMIT:
                     break
                 if running_at is not None and time.time() - running_at > VAST_URL_LIMIT:
                     break
+            print("vast delete:", iid, "machine", o.get("machine_id"), "status", status,
+                  round(time.time() - t0), "s after renting", "(never seen running)" if running_at is None else "(running, no H3 reply)")
             put("retrying", **info)
             vast_good_update(o.get("machine_id"), False)
             if not vast_destroy(key, iid):
