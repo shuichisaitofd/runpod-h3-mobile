@@ -202,16 +202,34 @@ mkdir -p /workspace
 nohup /opt/h3-veda-prebuilt/entrypoint.sh > /workspace/entry.log 2>&1 &
 curl -fsSL --retry 5 -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
 chmod +x /tmp/cloudflared
-nohup /tmp/cloudflared tunnel --no-autoupdate --url http://localhost:8188 > /workspace/cf.log 2>&1 &
-for i in $(seq 1 60); do
-  U=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /workspace/cf.log | head -1)
+post() { curl -fsS -m 20 -X POST __HELLO__ -H 'Content-Type: text/plain' -d "{\"watch\":\"__WID__\",\"token\":\"__TOKEN__\",$1}"; }
+diag() {
+  C=$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://localhost:8188/system_stats)
+  L=$({ echo "$1 comfy=$C"; tail -n 6 /workspace/cf.log; echo '|| entry'; tail -n 4 /workspace/entry.log; } 2>&1 | grep -viE 'token|secret|api.?key|password' | tr '\n' ' ' | tr -dc 'A-Za-z0-9 .,:_/=|()-' | tail -c 1500)
+  post "\"diag\":\"$L\"" > /dev/null
+}
+# A printed address is not usable until the tunnel is connected (seen 2026-12-30: URL announced, no DNS record, no connection).
+# HTTP/2 goes over TCP, so it does not depend on the host letting UDP (QUIC) out.
+U=
+for t in 1 2 3; do
+  nohup /tmp/cloudflared tunnel --no-autoupdate --protocol http2 --url http://localhost:8188 > /workspace/cf.log 2>&1 &
+  CF=$!
+  for i in $(seq 1 30); do
+    grep -q 'Registered tunnel connection' /workspace/cf.log && U=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /workspace/cf.log | head -1)
+    [ -n "$U" ] && break
+    sleep 3
+  done
   [ -n "$U" ] && break
-  sleep 3
+  diag "tunnel-try-$t-failed"
+  kill $CF
 done
 for i in $(seq 1 20); do
-  curl -fsS -m 20 -X POST __HELLO__ -H 'Content-Type: text/plain' \
-    -d "{\"watch\":\"__WID__\",\"token\":\"__TOKEN__\",\"url\":\"$U\"}" | grep -q '"ok":true' && break
+  post "\"url\":\"$U\"" | grep -q '"ok":true' && break
   sleep 10
+done
+for i in 1 2 3 4; do
+  sleep 60
+  diag "after-${i}min"
 done
 """
 
@@ -321,12 +339,13 @@ def vast_destroy(key, iid):
 
 
 def vast_ready(url):
-    """True when ComfyUI answers through the tunnel."""
+    """(True when ComfyUI answers through the tunnel, what happened)."""
     import httpx
     try:
-        return httpx.get(url + "/system_stats", timeout=10).status_code == 200
-    except Exception:
-        return False
+        code = httpx.get(url + "/system_stats", timeout=10).status_code
+        return code == 200, "HTTP " + str(code)
+    except Exception as exc:
+        return False, type(exc).__name__ + " " + str(exc)[:120]
 
 
 @app.function(image=web_lite, cpu=0.125, memory=256, timeout=45 * 60)
@@ -374,13 +393,17 @@ def vast_watch(wid: str, key: str, image: str, hello: str, idle_min: int, topic:
             put("booting", **info)
             t0 = time.time()
             running_at = None
+            reach = "no address received"
             while True:
                 time.sleep(10)
                 if stopped():
                     gone = vast_destroy(key, iid)
                     return put("stopped") if gone else fail("削除できませんでした。Vast の画面で削除してください（" + str(iid) + "）")
                 hi = state.get("vast-url:" + wid, None)
-                if hi and hi.get("token") == token and vast_ready(hi["url"]):
+                ready = False
+                if hi and hi.get("token") == token:
+                    ready, reach = vast_ready(hi["url"])
+                if ready:
                     url = hi["url"]
                     state["vasturl:" + str(iid)] = url
                     put("ok", url=url, at=time.time(), **info)
@@ -400,7 +423,7 @@ def vast_watch(wid: str, key: str, image: str, hello: str, idle_min: int, topic:
                 if running_at is not None and time.time() - running_at > VAST_URL_LIMIT:
                     break
             print("vast delete:", iid, "machine", o.get("machine_id"), "status", status,
-                  round(time.time() - t0), "s after renting", "(never seen running)" if running_at is None else "(running, no H3 reply)")
+                  round(time.time() - t0), "s after renting", "(never seen running)" if running_at is None else "(running, no H3 reply)", "last check:", reach)
             put("retrying", **info)
             vast_good_update(o.get("machine_id"), False)
             if not vast_destroy(key, iid):
@@ -877,7 +900,12 @@ def web():
         b = await rp_body(request)
         wid, token, url = clean_wid(b), str(b.get("token") or ""), str(b.get("url") or "")
         want = await state.get.aio("vast-token:" + wid, None) if wid else None
-        if not want or token != want or not re.fullmatch(r"https://[a-z0-9-]+\.trycloudflare\.com", url):
+        if not want or token != want:
+            return reply({"ok": False})
+        if b.get("diag"):
+            print("vast diag:", wid[:8], str(b.get("diag"))[:1500])
+            return reply({"ok": True})
+        if not re.fullmatch(r"https://[a-z0-9-]+\.trycloudflare\.com", url):
             return reply({"ok": False})
         await state.put.aio("vast-url:" + wid, {"token": token, "url": url})
         return reply({"ok": True})
