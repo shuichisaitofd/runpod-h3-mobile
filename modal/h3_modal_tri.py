@@ -352,6 +352,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelStatu
 @modal.concurrent(max_inputs=200)
 @modal.asgi_app()
 def web():
+    import asyncio
+    import gzip
     import re
 
     import httpx
@@ -369,9 +371,8 @@ def web():
 
     async def info():
         keys = ("status", "since", "ready_at", "idle_left", "busy", "error", "hb", "url")
-        out = {}
-        for k in keys:
-            out[k] = await state.get.aio(k, None)
+        # read the keys together: one after another added about 0.2s to every request through this proxy
+        out = dict(zip(keys, await asyncio.gather(*[state.get.aio(k, None) for k in keys])))
         st = out.get("status") or "stopped"
         age = time.time() - (out.get("hb") or 0)
         if (st == "starting" and age > 900) or (st == "ready" and age > 180):
@@ -639,6 +640,12 @@ def web():
         body = await request.body()
         req = client.build_request(request.method, target, headers=headers, content=body)
         r = await client.send(req, stream=True)
+        if request.method == "GET" and path == "history" and "gzip" in request.headers.get("accept-encoding", ""):
+            # the history carries every job's whole workflow: send it compressed
+            raw = await r.aread()
+            await r.aclose()
+            return Response(gzip.compress(raw, 6), status_code=r.status_code,
+                            headers={**cors, "Content-Type": "application/json", "Content-Encoding": "gzip"})
         resp = StreamingResponse(r.aiter_raw(), status_code=r.status_code, background=BackgroundTask(r.aclose))
         # pass the headers through as raw bytes: ComfyUI's /view sends the (Japanese) file name in Content-Disposition,
         # which cannot be re-encoded as latin-1 text
